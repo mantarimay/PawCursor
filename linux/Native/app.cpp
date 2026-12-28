@@ -29,6 +29,21 @@ gboolean tick(gpointer data) {
     if(!a.failed)a.advance();
     return G_SOURCE_CONTINUE;
 }
+GdkRectangle make_stage_damage(Point position,int width,int height) {
+    constexpr int padding=360;
+    int x=max(0,int(floor(position.x))-padding);
+    int y=max(0,int(floor(position.y))-padding);
+    int right=min(width,int(ceil(position.x))+padding);
+    int bottom=min(height,int(ceil(position.y))+padding);
+    return {x,y,max(0,right-x),max(0,bottom-y)};
+}
+GdkRectangle unite(GdkRectangle a,GdkRectangle b) {
+    if(a.width<=0 || a.height<=0)return b;
+    if(b.width<=0 || b.height<=0)return a;
+    int x=min(a.x,b.x),y=min(a.y,b.y);
+    int right=max(a.x+a.width,b.x+b.width),bottom=max(a.y+a.height,b.y+b.height);
+    return {x,y,right-x,bottom-y};
+}
 void tray_show(GtkStatusIcon*,gpointer data){static_cast<App*>(data)->open();}
 void tray_popup(GtkStatusIcon* tray,guint n,guint time,gpointer data) {
     auto& a=*static_cast<App*>(data);
@@ -143,7 +158,26 @@ bool App::advance(bool force) {
     picture.wav=nullptr;
     bool can_point=stage?inside:desk->pointer_valid;
     desk->accessory(xy,can_point?(f.holding?3:id):0);
-    if(stage)gtk_widget_queue_draw(area);
+    if(stage) {
+        double sx=double(gtk_widget_get_allocated_width(area))/w;
+        double sy=double(gtk_widget_get_allocated_height(area))/h;
+        Point pet;
+        if(p.kind==Cats) {
+            double zoom=p.size==0?1.16:p.size==1?1.38:1.56;
+            pet=inside?Point{clamp(xy.x,w*.22,w*.78),clamp(xy.y,h*.64,h*.88)}:
+                       Point{w*.5-29.55*zoom,h*.791+11.07*zoom};
+        } else pet={w*.5,h*.72};
+        auto current=make_stage_damage({pet.x*sx,pet.y*sy},
+            gtk_widget_get_allocated_width(area),gtk_widget_get_allocated_height(area));
+        if(stage_damage_widget!=area) {
+            stage_damage_widget=area;
+            stage_damage={};
+        }
+        auto damage=unite(stage_damage,current);
+        if(damage.width>0 && damage.height>0)
+            gtk_widget_queue_draw_area(area,damage.x,damage.y,damage.width,damage.height);
+        stage_damage=current;
+    }
     else desk->present();
     return true;
 }
@@ -288,7 +322,7 @@ bool App::init() {
     if(!testing)install_tray();
     started=true;
     g_application_hold(G_APPLICATION(application));
-    tick_id=g_timeout_add(15,tick,this);
+    tick_id=g_timeout_add(16,tick,this);
     return true;
 }
 void App::dispose() {
