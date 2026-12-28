@@ -100,8 +100,10 @@ bool App::advance(bool force) {
     else if(hypot(xy.x-anchor.x,xy.y-anchor.y)>8)drag=true;
     down=buttons;
     double interval=picture.rest==2?.055:picture.rest==1?.029:.014;
+    const bool poll_libinput=!stage && desk->wayland && env("WAYLAND_DISPLAY") &&
+        !desk->pointer_valid;
     if(!force && !reset && !changed && !pressed && !wheel && !action && t-last<interval &&
-       old.x==xy.x && old.y==xy.y && request.width==w && request.height==h)return false;
+       old.x==xy.x && old.y==xy.y && request.width==w && request.height==h && !poll_libinput)return false;
     old=xy;
     bool reduce=prefs.reduced && !preview;
     bool grab=drag && prefs.yarn && p.kind==Cats && !reduce;
