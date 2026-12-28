@@ -46,7 +46,7 @@ jobs:
             libpulse-dev libjson-c-dev libgtk-layer-shell-dev libgdk-pixbuf2.0-bin \
             libinput-dev libudev-dev \
             libayatana-appindicator3-1 desktop-file-utils zip unzip \
-            fonts-noto-cjk rpm rpm2cpio cpio
+            rpm rpm2cpio cpio
 
       - name: Build NativeAOT, GTK, portable, Debian and RPM packages
         run: bash linux/build.sh
