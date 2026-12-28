@@ -25,9 +25,11 @@ sealed partial class StudioWindow
                 {
                     int modes=0;
                     foreach(var z in zones)if(z.Tag=="spot")modes++;
-                    Verify.Check(modes==6 && places,"placement choices "+i);
-                    Verify.Check(AccessibilityObject.GetChildCount()==8,"placement keyboard controls");
+                    Verify.Check(modes==7 && places,"placement choices "+i);
+                    Verify.Check(AccessibilityObject.GetChildCount()==10,"placement keyboard controls");
                 }
+                Dispatch("spot",Partner.Classic);
+                Verify.Check(Selection.Spot==Partner.Classic,"classic follow");
                 Dispatch("spot",Partner.Playful);
                 Verify.Check(Selection.Spot==Partner.Playful,"close play");
                 Dispatch("spot",Partner.Smart);
@@ -37,10 +39,10 @@ sealed partial class StudioWindow
                 Verify.Check(state.Book.Current.Spot==-1,"draft escaped");
                 Dispatch("spot",Partner.Smart);
             }
-            for(int view=0;view<10;view++)
+            for(int view=0;view<11;view++)
             {
                 activeTab=(view>=2 && view<=4) || view>=6?3:0;
-                settingsTab=view>=6?2:view==3?1:0;
+                settingsTab=view==10?3:view>=6?2:view==3?1:0;
                 current.Distance=view==8?2:0;
                 current.FindSpace=view>=7;
                 current.Cooling=view==8;current.SampleFailed=view==9;
@@ -58,6 +60,16 @@ sealed partial class StudioWindow
                         var z=zones[n];
                         Verify.Check(z.Rect.Left>=0 && z.Rect.Right<=LogicalW && z.Rect.Bottom<=LogicalH && z.Rect.Top>=0,"bounds "+z.Tag);
                         if(z.Tag!="stage" && z.Tag!="none")Verify.Check(z.Label.Length>0,"label "+z.Tag);
+                    }
+                    if(view==10)
+                    {
+                        int fields=0,choices=0;
+                        foreach(var z in zones)
+                        {
+                            if(z.Tag=="overText")choices++;
+                            if(z.Tag=="keepClear" || z.Tag=="dragGuard" || z.Tag=="markClick")fields++;
+                        }
+                        Verify.Check(choices==3 && fields==3,"pointer guard controls");
                     }
                     focus=-1;
                     int count=AccessibilityObject.GetChildCount();

@@ -1,5 +1,8 @@
 #import "App.h"
 #import <Carbon/Carbon.h>
+#ifdef PAW_PACKS
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#endif
 
 static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, void *data) {
     EventHotKeyID key;
@@ -7,6 +10,27 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
         key.signature!='PCur' || key.id!=1) return eventNotHandledErr;
     [(__bridge PCApp *)data flipStudio];
     return noErr;
+}
+
+// currentSystemCursor can return a fresh object for the same cursor.
+// Compare the cursor itself, never an image of the desktop or editor.
+static BOOL samePointer(NSCursor *cursor, NSCursor *sample) {
+    if (!cursor || !sample) return NO;
+    if ([cursor isEqual:sample]) return YES;
+    if (!NSEqualPoints(cursor.hotSpot,sample.hotSpot) || !NSEqualSizes(cursor.image.size,sample.image.size)) return NO;
+    return [cursor.image.TIFFRepresentation isEqualToData:sample.image.TIFFRepresentation];
+}
+
+int PCClassifyPointer(NSCursor *shape) {
+    if (!shape) return PCShapeUnavailable;
+    if (samePointer(shape,NSCursor.arrowCursor) || samePointer(shape,NSCursor.pointingHandCursor)) return 0;
+    if (samePointer(shape,NSCursor.IBeamCursor) || samePointer(shape,NSCursor.IBeamCursorForVerticalLayout))
+        return PCTextCursor;
+    if (samePointer(shape,NSCursor.crosshairCursor) || samePointer(shape,NSCursor.resizeLeftRightCursor) ||
+        samePointer(shape,NSCursor.resizeUpDownCursor) || samePointer(shape,NSCursor.resizeLeftCursor) ||
+        samePointer(shape,NSCursor.resizeRightCursor) || samePointer(shape,NSCursor.resizeUpCursor) ||
+        samePointer(shape,NSCursor.resizeDownCursor)) return PCPrecision;
+    return 0;
 }
 
 @implementation PCApp {
@@ -22,11 +46,111 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
     BOOL _reset, _drag, _suspended, _asleep, _lastStage, _menuOpen, _manualTest;
     NSInteger _menuLanguage, _soundRole;
     int _foreground;
-    CFTimeInterval _nextFocus;
+    CFTimeInterval _nextFocus, _nextShape;
+    int _pointerFlags;
+#ifdef PAW_PACKS
+    NSTimer *_packTimer;
+    BOOL _exchanging, _showImported;
+    NSString *_previewKey;
+#endif
 }
 
+#ifdef PAW_PACKS
+- (int)packageOperation:(int)operation path:(NSString *)path output:(NSString **)output {
+    char bytes[8192]={0};
+    int status=_packs(operation,path.UTF8String,bytes,(int)sizeof(bytes));
+    bytes[sizeof(bytes)-1]=0;
+    if (output) *output=status==1 ? [NSString stringWithUTF8String:bytes] : nil;
+    if (status<0) NSLog(@"PawCursor package operation %d failed",operation);
+    return status;
+}
+- (PCPackCatalog *)nextCatalog {
+    // Collect all resources before acknowledging a new renderer snapshot.
+    // No PawTick may observe a half-published catalog.
+    _exchanging=YES;
+    BOOL pending=NO;
+    @try {
+        NSString *directory=nil;
+        if ([self packageOperation:PCPoll path:nil output:&directory]!=1) return nil;
+        pending=YES;
+        PCPackCatalog *catalog=[PCPackCatalog readDirectory:directory];
+        if (!catalog || [self packageOperation:PCCommit path:nil output:NULL]!=1) return nil;
+        pending=NO;
+        return catalog;
+    } @catch (NSException *error) {
+        NSLog(@"Cannot read companion catalog: %@",error.name);
+        return nil;
+    } @finally {
+        if (pending) [self packageOperation:PCAbort path:nil output:NULL];
+        _exchanging=NO;
+    }
+}
+- (BOOL)pollPackages {
+    if (_exchanging || _menuOpen || _studio.catalogBusy || _suspended || _asleep) return NO;
+    PCPackCatalog *catalog=[self nextCatalog];
+    if (!catalog) return NO;
+    [_model useCatalog:catalog];
+    [_studio catalogChanged];
+    // The closed status menu can own copies of portraits from an older
+    // generation. Its delegate will rebuild the rows on the next opening.
+    [_item.menu removeAllItems];
+    [self resetInput];
+    [self configureMenu];
+    if (_previewKey) {
+        if (_showImported && !self.onStage && [catalog previewForKey:_previewKey]) [self open];
+        if (self.onStage) [_studio previewPack:_previewKey];
+        _previewKey=nil;
+        _showImported=NO;
+    }
+    return YES;
+}
+- (NSString *)companionDirectory {
+    NSString *directory=nil;
+    if ([self packageOperation:PCFolder path:nil output:&directory]!=1 || !directory.isAbsolutePath) return nil;
+    return directory;
+}
+- (BOOL)importPack:(NSString *)path {
+    if (!path.isAbsolutePath || _exchanging) return NO;
+    NSString *key=nil;
+    if ([self packageOperation:PCImport path:path output:&key]!=1 || !key.length) return NO;
+    _previewKey=key;
+    _showImported=!self.onStage;
+    [self pollPackages];
+    return YES;
+}
+- (void)packageError {
+    NSAlert *alert=[NSAlert new];
+    alert.messageText=[_model local:@"无法添加小伙伴。请检查伙伴包和目录。|無法新增小夥伴。請檢查夥伴包和目錄。|Check the companion package and folder.|仲間のパッケージとフォルダーを確認してください。|친구 패키지와 폴더를 확인하세요."];
+    if (self.onStage && !_studio.window.attachedSheet)
+        [alert beginSheetModalForWindow:_studio.window completionHandler:nil];
+    else [alert runModal];
+}
+- (void)addCompanion:(id)sender {
+    NSOpenPanel *panel=NSOpenPanel.openPanel;
+    UTType *type=[UTType typeWithFilenameExtension:@"paw"];
+    if (type) panel.allowedContentTypes=@[type];
+    panel.allowsMultipleSelection=NO;
+    panel.canChooseDirectories=NO;
+    void (^done)(NSModalResponse)=^(NSModalResponse response) {
+        if (response==NSModalResponseOK && ![self importPack:panel.URL.path]) [self packageError];
+    };
+    if (self.onStage) [panel beginSheetModalForWindow:_studio.window completionHandler:done];
+    else done([panel runModal]);
+}
+- (void)openCompanions:(id)sender {
+    NSString *directory=[self companionDirectory];
+    if (!directory || ![NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:directory isDirectory:YES]])
+        [self packageError];
+}
+#endif
+
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
+#ifdef PAW_PACKS
+    PCPackCatalog *initial=[self nextCatalog];
+    _model=[[PCModel alloc] initForTest:_testing catalog:initial];
+#else
     _model=[[PCModel alloc] initForTest:_testing];
+#endif
     if (!_model || NSScreen.screens.count==0) {
         fprintf(stderr,"Missing catalog or WindowServer display\n");
         [self finishTest:3]; return;
@@ -39,6 +163,14 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
     _accessory.level=_pet.level+1;
     _studio=[[PCStudio alloc] initWithModel:_model];
     _studio.host=self;
+#ifdef PAW_PACKS
+    _updates=[[PCUpdates alloc] initWithModel:_model bridge:_update];
+    __weak PCApp *owner=self;
+    _updates.availabilityChanged=^(BOOL available) {
+        owner.studio.updateAvailable=available;
+        [owner configureMenu];
+    };
+#endif
     _item=[NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     NSString *glyphPath=[NSBundle.mainBundle pathForResource:@"TrayTemplate" ofType:@"png"];
     NSImage *glyph=glyphPath ? [[NSImage alloc] initWithContentsOfFile:glyphPath] : nil;
@@ -59,6 +191,15 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
         [self registerShortcut];
         [self trackMouse];
         [self timer];
+#ifdef PAW_PACKS
+        // Keep watching even with the desktop animation paused. The managed
+        // watcher serves unchanged polls from memory.
+        __weak PCApp *weak=self;
+        _packTimer=[NSTimer scheduledTimerWithTimeInterval:.5 repeats:YES block:^(NSTimer *timer) {
+            @autoreleasepool { [weak pollPackages]; }
+        }];
+        [_updates schedule];
+#endif
     }
     if (_testing || _model.firstLaunch) [self open];
     if (_testing) [self waitForStudio:CACurrentMediaTime()];
@@ -102,6 +243,10 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
     [_model save]; [self cleanUp];
 }
 - (void)cleanUp {
+#ifdef PAW_PACKS
+    [_updates stop];
+    [_packTimer invalidate]; _packTimer=nil;
+#endif
     [_timer invalidate]; _timer=nil;
     if (_monitor) { [NSEvent removeMonitor:_monitor]; _monitor=nil; }
     if (_shortcut) { UnregisterEventHotKey(_shortcut); _shortcut=NULL; }
@@ -193,17 +338,33 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
 }
 - (void)configureMenu {
     _item.button.appearsDisabled=_model.paused;
-    _item.button.toolTip=[NSString stringWithFormat:@"PawCursor  ·  %@",
-        _model.paused ? _model.words[@"paused"] : [_model name:_model.live]];
+    NSString *status=_model.paused ? _model.words[@"paused"] : [_model name:_model.live];
+#ifdef PAW_PACKS
+    BOOL update=_updates.available || _updates.appAvailable;
+    if (_item.button.image) {
+        _item.length=update ? NSVariableStatusItemLength : NSSquareStatusItemLength;
+        _item.button.imagePosition=update ? NSImageLeft : NSImageOnly;
+        _item.button.title=update ? @"•" : @"";
+    }
+    if (update) status=[_model local:@"有可用更新|有可用更新|Update available|更新あり|업데이트 가능"];
+#endif
+    _item.button.toolTip=[NSString stringWithFormat:@"PawCursor  ·  %@",status];
 }
 - (void)open {
     [self hidePet];
     [self resetInput];
     [_studio show];
     [self timer];
+#ifdef PAW_PACKS
+    if (!_previewKey && !_studio.catalogBusy) [_updates offerOnOpen];
+#endif
 }
 - (void)dismiss {
     if (_studio.window.attachedSheet) return;
+#ifdef PAW_PACKS
+    // Closing the Studio during an import also cancels its pending preview.
+    _previewKey=nil; _showImported=NO;
+#endif
     [_studio close];
     [self resetInput];
     [self timer];
@@ -238,13 +399,34 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
 - (void)showMenu:(id)sender { [self open]; }
 - (void)backMenu:(id)sender { [self apply:_model.previous]; }
 - (void)switchMenu:(NSMenuItem *)sender { [self apply:_model.slots[sender.tag]]; }
-- (void)dismissMenu:(id)sender { [self dismiss]; }
+#ifdef PAW_PACKS
+- (void)openUpdates { [_updates show]; }
+- (void)showUpdates:(id)sender { [self openUpdates]; }
+- (void)checkApp:(id)sender { [_updates checkCompanions:NO]; }
+- (void)checkCompanions:(id)sender { [_updates checkCompanions:YES]; }
+- (BOOL)overUpdates:(NSPoint)point {
+    NSPanel *panel=_updates.panel;
+    return panel.visible && (NSPointInRect(point,panel.frame) ||
+        (panel.attachedSheet && NSPointInRect(point,panel.attachedSheet.frame)));
+}
+#endif
+- (void)dismissMenu:(id)sender {
+#ifdef PAW_PACKS
+    if (_updates.panel.attachedSheet) return;
+    if (_updates.panel.keyWindow) { [_updates.panel performClose:sender]; return; }
+#endif
+    [self dismiss];
+}
 - (void)applicationMenu {
     _menuLanguage=_model.language;
     NSMenu *bar=[NSMenu new];
     NSMenuItem *top=[NSMenuItem new];
     [bar addItem:top];
     top.submenu=[[NSMenu alloc] initWithTitle:@"PawCursor"];
+#ifdef PAW_PACKS
+    NSString *updates=[_model local:@"检查更新…|檢查更新…|Updates…|アップデート…|업데이트…"];
+    [top.submenu addItemWithTitle:updates action:@selector(showUpdates:) keyEquivalent:@""].target=self;
+#endif
     NSString *hide=[_model local:@"收起控制台|收起控制台|Close Studio|パネルを閉じる|패널 닫기"];
     NSMenuItem *close=[top.submenu addItemWithTitle:hide action:@selector(dismissMenu:) keyEquivalent:@"w"];
     close.target=self;
@@ -252,7 +434,14 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
     NSApp.mainMenu=bar;
 }
 - (void)menuWillOpen:(NSMenu *)menu { _menuOpen=YES; }
-- (void)menuDidClose:(NSMenu *)menu { _menuOpen=NO; _down=NSEvent.pressedMouseButtons&7; }
+- (void)menuDidClose:(NSMenu *)menu {
+    _menuOpen=NO;
+    _down=NSEvent.pressedMouseButtons&7;
+#ifdef PAW_PACKS
+    if (_model.catalog) for (NSMenuItem *item in menu.itemArray)
+        if (item.action==@selector(switchMenu:)) item.image=nil;
+#endif
+}
 - (void)menuNeedsUpdate:(NSMenu *)menu {
     [menu removeAllItems];
     NSDictionary *w=_model.words;
@@ -286,6 +475,23 @@ static OSStatus shortcutPressed(EventHandlerCallRef handler, EventRef event, voi
     NSMenuItem *mute=row(w[@"mute"],@"speaker.slash",@selector(toggleMuteMenu:));
     mute.state=_model.muted ? NSControlStateValueOn : NSControlStateValueOff;
     [menu addItem:NSMenuItem.separatorItem];
+#ifdef PAW_PACKS
+    NSMenuItem *add=row([_model local:@"添加小伙伴…|新增小夥伴…|Add a companion…|仲間を追加…|친구 추가…"],
+                        @"plus.circle",@selector(addCompanion:));
+    add.enabled=!_studio.catalogBusy;
+    row([_model local:@"打开伙伴目录|打開夥伴目錄|Open companion folder|仲間フォルダーを開く|친구 폴더 열기"],
+        @"folder",@selector(openCompanions:));
+    [menu addItem:NSMenuItem.separatorItem];
+    NSString *application=_updates.appAvailable ?
+        [_model local:@"主程序有更新…|主程式有更新…|App update available…|本体の更新あり…|앱 업데이트 가능…"] :
+        [_model local:@"检查主程序更新…|檢查主程式更新…|Check for app updates…|本体の更新を確認…|앱 업데이트 확인…"];
+    NSString *companions=_updates.available && _updates.companions ?
+        [_model local:@"小伙伴有更新…|小夥伴有更新…|Companion updates available…|仲間の更新あり…|친구 업데이트 가능…"] :
+        [_model local:@"检查伙伴更新…|檢查夥伴更新…|Check for companion updates…|仲間の更新を確認…|친구 업데이트 확인…"];
+    row(application,@"arrow.down.circle",@selector(checkApp:)).enabled=!_updates.busy;
+    row(companions,@"pawprint.circle",@selector(checkCompanions:)).enabled=!_updates.busy;
+    [menu addItem:NSMenuItem.separatorItem];
+#endif
     NSMenuItem *quit=[menu addItemWithTitle:w[@"quit"] action:@selector(terminate:) keyEquivalent:@"q"];
     quit.target=NSApp;
 }
@@ -299,6 +505,9 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
     [window displayAt:r opacity:alpha];
 }
 - (void)drawAt:(CFTimeInterval)now {
+#ifdef PAW_PACKS
+    if (_exchanging) return;
+#endif
     BOOL stage=self.onStage;
     if (_asleep || _suspended || (!stage && _model.paused)) return;
     if (stage!=_lastStage) {
@@ -312,12 +521,17 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
     NSScreen *screen=stage ? _studio.window.screen : PCScreen(global,fixed ? pick.display : 0);
     if (!screen) return;
     uint32_t display=PCScreenID(screen);
-    BOOL closeFollow=pick.place==PCPlayful && !_model.reduced;
+    BOOL closeFollow=(pick.place==PCPlayful || pick.place==PCClassicFollow) && !_model.reduced;
     NSRect bounds=stage ? _studio.stage.bounds : (closeFollow ? screen.frame : screen.visibleFrame);
     if (NSWidth(bounds)<80 || NSHeight(bounds)<80) return;
     NSPoint p=stage ? [_studio.stage convertPoint:[_studio.window convertPointFromScreen:global] fromView:nil] :
         PCLocal(global,bounds);
-    BOOL inside=stage && NSPointInRect(p,bounds) && !_studio.window.attachedSheet;
+    BOOL overUpdates=NO;
+#ifdef PAW_PACKS
+    overUpdates=[self overUpdates:global];
+#endif
+    BOOL menu=_menuOpen || overUpdates;
+    BOOL inside=stage && NSPointInRect(p,bounds) && !_studio.window.attachedSheet && !overUpdates;
     if (_testing) {
         // Make regression pictures deterministic. Do not move the user's pointer.
         p=NSMakePoint(NSWidth(bounds)*.47,NSHeight(bounds)*.58);
@@ -325,12 +539,12 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
     }
     NSUInteger down=_testing ? 0 : NSEvent.pressedMouseButtons & 7;
     NSUInteger edge=down & ~_down;
-    if (!stage && edge && !_menuOpen) [self react:PCButtons(edge,NSEvent.modifierFlags) scroll:0];
-    if ((edge&1) && (!stage || inside) && !_menuOpen) {
+    if (!stage && edge && !menu) [self react:PCButtons(edge,NSEvent.modifierFlags) scroll:0];
+    if ((edge&1) && (!stage || inside) && !menu) {
         _pressedAt=now;
         _origin=global;
     }
-    if (!(down&1) || (stage && !inside) || _menuOpen) {
+    if (!(down&1) || (stage && !inside) || menu) {
         _drag=NO; _pressedAt=0;
     } else if (_pressedAt>0 && hypot(global.x-_origin.x,global.y-_origin.y)>8)
         _drag=YES;
@@ -362,13 +576,34 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
     }
     request.flags=(stage ? PCStage : 0) | (_reset ? PCReset : 0) | (inside ? PCInside : 0) |
         ((_drag && _model.yarn) ? PCGrab : 0) | (_model.play ? PCPlay : 0) |
-        (_drag ? PCDrag : 0) | ((down&1) ? PCHeld : 0) | (_menuOpen ? PCMenu : 0) |
+        (_drag ? PCDrag : 0) | ((down&1) && !overUpdates ? PCHeld : 0) | (menu ? PCMenu : 0) |
         ((_model.reduced && !stage) ? PCReduce : 0) | ((int)_model.distance*PCDistance) |
         (sample ? PCSample : 0) | (_model.outline ? 0 : PCHideOutline);
+    if (!stage && pick.place==PCClassicFollow) {
+        if (now>=_nextShape || _reset || _buttons || buttonChanged) {
+            _nextShape=now+(moved ? .04 : .09);
+            _pointerFlags=_testing ? 0 : CGCursorIsVisible() ?
+                PCClassifyPointer(NSCursor.currentSystemCursor) : PCNoPointer;
+        }
+        if (!_testing && !NSPointInRect(global,screen.visibleFrame)) request.flags|=PCReservedArea;
+        request.flags|=_pointerFlags | ((int)_model.pointerPolicy*PCPolicy) |
+            (_model.keepClear ? 0 : PCAllowOverlap) | (_model.yarn ? PCYarnEnabled : 0);
+    }
     if (pick.group) {
         NSDictionary *saved=stage ? _studio.draftOutfits : _model.outfits;
+#ifdef PAW_PACKS
+        // The bridge has one custom-look flag for all five actors. Supply
+        // defaults for the other four if just one ball has a custom outfit.
+        static NSString *const slots[]={@"281",@"282",@"283",@"284",@"285"};
+        BOOL custom=NO;
+        for (NSUInteger j=0;saved.count && j<5;j++) if (saved[slots[j]]) { custom=YES; break; }
+        for (NSUInteger j=0;custom && j<5;j++) {
+            NSString *key=slots[j];
+            NSArray<NSNumber *> *look=saved[key] ?: _model.data[@"styles"][key][@"look"];
+#else
         for (NSUInteger j=0;saved.count && j<5;j++) {
             NSArray<NSNumber *> *look=saved[@(256+25+j).stringValue];
+#endif
             if (look.count!=13) continue;
             request.flags|=PCHasLook;
             for (NSUInteger i=0;i<13;i++) request.look[13*j+i]=look[i].intValue;
@@ -418,7 +653,7 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
     if (f.back.pixels) showLayer(_rear,f.back,bounds,f.alpha);
     else if (_rear.visible) [_rear orderOut:nil];
     showLayer(_pet,f.front,bounds,f.alpha);
-    if (!image || _menuOpen) {
+    if (!image || menu || f.alpha<=0) {
         if (_accessory.visible) [_accessory orderOut:nil];
         [_accessory.canvas clearTrail];
         return;
@@ -429,7 +664,7 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
     [v shiftTrail:NSMakePoint(NSMinX(_accessory.frame)-NSMinX(toyFrame),NSMaxY(toyFrame)-NSMaxY(_accessory.frame))];
     v.toy=image; v.showTrail=trail;
     v.cursor=NSMakePoint(side*.5,side*.5);
-    [_accessory displayAt:toyFrame opacity:1];
+    [_accessory displayAt:toyFrame opacity:f.alpha];
 }
 
 - (void)finishTest:(int)result {
@@ -443,7 +678,11 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
 @end
 
 __attribute__((visibility("default")))
-int PawLaunch(PawTick next, int tickSize, int frameSize, int smoke) {
+int PawLaunch(PawTick next, int tickSize, int frameSize, int smoke
+#ifdef PAW_PACKS
+              , PawPacks packs, PawUpdate update
+#endif
+              ) {
     @autoreleasepool {
         if (!next || tickSize!=sizeof(Tick) || frameSize!=sizeof(DisplayFrame) || !NSThread.isMainThread) {
             fprintf(stderr,"AppKit thread or native frame ABI mismatch (%d/%zu, %d/%zu)\n",
@@ -453,6 +692,11 @@ int PawLaunch(PawTick next, int tickSize, int frameSize, int smoke) {
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
         PCApp *delegate=[PCApp new];
+#ifdef PAW_PACKS
+        if (!packs) return 2;
+        delegate.packs=packs;
+        delegate.update=smoke ? NULL : update;
+#endif
         delegate.next=next;
         delegate.testing=smoke!=0;
         delegate.result=smoke ? 5 : 0;

@@ -17,6 +17,10 @@ internal sealed class HamsterShape
 internal static partial class AnimalBook
 {
     internal static float Scale(int id){
+#if PAW_PACKS
+        var package=PawCatalog.Get(id);
+        if(package!=null)return package.Scale*Scale(package.Template);
+#endif
         var a=Get(id);
         if(a==null)return 1;
         if(a.Ham!=null)return a.Ham.Ratio;

@@ -11,7 +11,7 @@ internal sealed partial class Cat
     readonly float[] depth;
     readonly byte[] parts;
     readonly int[] pixels,rim,integral;
-    readonly Bitmap surface;
+    Bitmap surface;
     int xMin,xMax,yMin,yMax;
     int dirtyX0,dirtyX1,dirtyY0,dirtyY1;
 
@@ -19,7 +19,6 @@ internal sealed partial class Cat
     {
         samples=density;w=Width*samples;h=Height*samples;
         depth=new float[w*h];parts=new byte[w*h];pixels=new int[w*h];integral=new int[w*h];
-        surface=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
         radius=(int)Math.Round(3.15*samples);
         softD=(int)Math.Round(2.05*samples);
         rim=new int[radius+1];
@@ -28,7 +27,14 @@ internal sealed partial class Cat
     }
     public void Dispose()
     {
-        surface.Dispose();
+#if PAW_RUST
+        if (workers!=null) { workers.Dispose(); workers=null; }
+#endif
+        ReleasePicture();
+    }
+    internal void ReleasePicture()
+    {
+        if(surface!=null){surface.Dispose();surface=null;}
         if(shadowBrush!=null){shadowBrush.Dispose();shadowBrush=null;}
     }
     unsafe void Clear()
@@ -106,6 +112,17 @@ internal sealed partial class Cat
         if (y0 < yMin) yMin = y0;
         if (y1 > yMax) yMax = y1;
 
+#if PAW_RUST
+        if (queued >= 0)
+        {
+            if (queued == commands.Length) FlushShapes();
+            commands[queued++] = new RasterNative.Shape {
+                x0=x0, x1=x1, y0=y0, y1=y1, part=part, cx=cx, cy=cy, cz=(float)center.z,
+                xx=xx, yy=yy, xy=xy, zx=zx, zy=zy, zz=zz
+            };
+            return;
+        }
+#endif
         float k = 1f / samples;
         float rZ = (float)Math.Sqrt(zz);
         float cz = (float)center.z;
@@ -222,6 +239,13 @@ internal sealed partial class Cat
     static unsafe void StampSoftEllipse(int* dstBase, int side, float cx, float cy, float rx, float ry, int maxAlpha)
     {
         if (rx < 1f || ry < 1f || maxAlpha <= 0) return;
+#if PAW_RUST
+        if (RasterNative.Active != null)
+        {
+            RasterNative.Active.Stamp(dstBase,side,cx,cy,rx,ry,maxAlpha);
+            return;
+        }
+#endif
         int x0 = Math.Max(0, (int)Math.Floor(cx - rx));
         int x1 = Math.Min(side - 1, (int)Math.Ceiling(cx + rx));
         int y0 = Math.Max(0, (int)Math.Floor(cy - ry));
@@ -360,6 +384,10 @@ internal sealed partial class Cat
         Clear();
         Solve();
         Palette();
+#if PAW_RUST
+        if (RasterNative.Active != null) BuildNative();
+        else
+#endif
         Build();
 
         // Direct pure-unsafe soft contact shadow (zero GDI+ overhead!)
@@ -367,8 +395,14 @@ internal sealed partial class Cat
 
         if (xMin <= xMax && yMin <= yMax)
         {
-            Soften();
-            Outline(border);
+#if PAW_RUST
+            if (RasterNative.Active != null) PrepareNative();
+            else
+#endif
+            {
+                Soften();
+                Outline(border);
+            }
             int pad = radius + softD + 2;
             dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
             dirtyY0 = yMin - pad; dirtyY1 = yMax + pad;
@@ -381,14 +415,25 @@ internal sealed partial class Cat
             int area = spanY * (xMax - xMin + 1);
             if (area >= 9000 && Environment.ProcessorCount >= 4)
             {
-                int chunks = Math.Min(4, spanY / 12);
-                int step = (spanY + chunks - 1) / chunks;
-                Parallel.For(0, chunks, c =>
+#if PAW_RUST
+                if (RasterNative.Active != null)
                 {
-                    int ys = yMin + c * step;
-                    int ye = Math.Min(yMax, ys + step - 1);
-                    if (ys <= ye) PaintRows(ys, ye, gap, gapW, k, nz);
-                });
+                    // These constants depend only on this model's fixed density.
+                    if (workers==null) workers=new RasterWorkers(this,gap,gapW,k,nz);
+                    workers.Paint();
+                }
+                else
+#endif
+                {
+                    int chunks = Math.Max(1, Math.Min(4, spanY / 12));
+                    int step = (spanY + chunks - 1) / chunks;
+                    Parallel.For(0, chunks, c =>
+                    {
+                        int ys = yMin + c * step;
+                        int ye = Math.Min(yMax, ys + step - 1);
+                        if (ys <= ye) PaintRows(ys, ye, gap, gapW, k, nz);
+                    });
+                }
             }
             else
             {
@@ -420,6 +465,18 @@ internal sealed partial class Cat
 
                 fixed(int* pSrc=pixels)
                 {
+#if PAW_RUST
+                    if (RasterNative.Active != null)
+                    {
+                        int nrows=dy1-dy0+1;
+                        Footprint* rows=stackalloc Footprint[nrows];
+                        for(int j=0;j<nrows;j++)
+                            rows[j]=new Footprint(baseSy+j*invScale,width);
+                        RasterNative.Active.Composite(pSrc,w,h,(int*)dibPixels+dy0*side+dx0,
+                            side,columns,count,rows,nrows);
+                    }
+                    else
+#endif
                     for(int dy=dy0;dy<=dy1;dy++)
                     {
                         var row=new Footprint(baseSy+(dy-dy0)*invScale,width);
@@ -586,7 +643,21 @@ internal sealed partial class Cat
         fixed (byte* pParts = parts)
         fixed (float* pDepth = depth)
         fixed (int* pPix = pixels)
+#if PAW_RUST
+        fixed (int* scratch = integral)
+#endif
         {
+#if PAW_RUST
+            // The coverage sums are dead now. Reuse this worker's rows for
+            // the normal/light pass without allocating another image plane.
+            float* light=RasterNative.Active==null?null:(float*)scratch;
+            if (light!=null)
+            {
+                int start=yStart*w+xMin;
+                RasterNative.Active.Illuminate(pParts+start,pDepth+start,light+start,
+                    w,xMax-xMin+1,yEnd-yStart+1,nz);
+            }
+#endif
             for (int row = yStart; row <= yEnd; row++)
             {
                 double qy = (row + .5) * k - Y0;
@@ -600,13 +671,20 @@ internal sealed partial class Cat
                     byte id = *bp;
                     if (id == 0) continue;
                     float zc = *dp;
-                    float zl = (bp[-1] != 0 && Math.Abs(dp[-1] - zc) < 4.5f) ? dp[-1] : zc;
-                    float zr = (bp[1] != 0 && Math.Abs(dp[1] - zc) < 4.5f) ? dp[1] : zc;
-                    float zu = (bp[-w] != 0 && Math.Abs(dp[-w] - zc) < 4.5f) ? dp[-w] : zc;
-                    float zd = (bp[w] != 0 && Math.Abs(dp[w] - zc) < 4.5f) ? dp[w] : zc;
-                    float dzx = zr - zl, dzy = zd - zu;
-                    float inv = 1f / (float)Math.Sqrt(dzx * dzx + dzy * dzy + nz * nz);
-                    double shade = (.24f * dzx + .62f * dzy + .74f * nz) * inv - .58;
+                    double shade;
+#if PAW_RUST
+                    if (light!=null) shade=light[rowOff+x]-.58;
+                    else
+#endif
+                    {
+                        float zl = (bp[-1] != 0 && Math.Abs(dp[-1] - zc) < 4.5f) ? dp[-1] : zc;
+                        float zr = (bp[1] != 0 && Math.Abs(dp[1] - zc) < 4.5f) ? dp[1] : zc;
+                        float zu = (bp[-w] != 0 && Math.Abs(dp[-w] - zc) < 4.5f) ? dp[-w] : zc;
+                        float zd = (bp[w] != 0 && Math.Abs(dp[w] - zc) < 4.5f) ? dp[w] : zc;
+                        float dzx = zr - zl, dzy = zd - zu;
+                        float inv = 1f / (float)Math.Sqrt(dzx * dzx + dzy * dzy + nz * nz);
+                        shade = (.24f * dzx + .62f * dzy + .74f * nz) * inv - .58;
+                    }
                     int color = Pigment(qx, qy, zc, id, shade);
                     if (id != Trunk && id != Ear)
                     {
@@ -630,8 +708,14 @@ internal sealed partial class Cat
     unsafe void Paint(Graphics g)
     {
         if (xMin > xMax || yMin > yMax) return;
-        Soften();
-        Outline(border);
+#if PAW_RUST
+        if(RasterNative.Active!=null)PrepareNative();
+        else
+#endif
+        {
+            Soften();
+            Outline(border);
+        }
         int pad = radius + softD + 2;
         dirtyX0 = xMin - pad; dirtyX1 = xMax + pad;
         dirtyY0 = yMin - pad; dirtyY1 = yMax + pad;
@@ -675,6 +759,8 @@ internal sealed partial class Cat
         int guard = 2 * samples + 2;
         lockRect.Inflate(guard, guard);
         lockRect.Intersect(new Rectangle(0, 0, w, h));
+        // DrawDirect writes straight into the desktop DIB. Only Studio needs a bitmap.
+        if(surface==null)surface=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
         var map = surface.LockBits(lockRect, ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
         try
         {

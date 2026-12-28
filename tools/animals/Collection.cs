@@ -24,6 +24,9 @@ sealed partial class StudioWindow
     List<int> VisiblePresets{
         get{
             if(family!=0)return new List<int>(costumeGroups[CostumeSection(Selection.Id)]);
+#if PAW_PACKS
+            return PresetPage();
+#else
             if(!Group.Tabs&&Group.Presets.Count>15){
                 int first=Group.Presets.IndexOf(Selection.Id)/15*15;
                 return Group.Presets.GetRange(first,Math.Min(15,Group.Presets.Count-first));
@@ -31,6 +34,7 @@ sealed partial class StudioWindow
             var groups=AnimalBook.Lines(Group);
             foreach(var sub in groups)if(sub.Contains(Selection.Id))return sub;
             return groups[0];
+#endif
         }
     }
     List<int> AvailableTiles(){
@@ -65,8 +69,13 @@ sealed partial class StudioWindow
                 int id;string code=AnimalBook.LineKey(line[0]);
                 if(!lineMemory.TryGetValue(code,out id))id=line[0];
                 ChooseId(id);focus=-1;return true;
+#if PAW_PACKS
+            case "lookPagePrev":case "lookPageNext":case "lookSub":
+                SelectPresetPage(idx);return true;
+#else
             case "lookSub":
                 ChooseId(Group.Presets[idx*15]);focus=-1;return true;
+#endif
             default:return false;
         }
     }
@@ -104,17 +113,29 @@ sealed partial class StudioWindow
                 if(groups[j].Contains(id))selected=j;
             }
             Bar(g,R(Rx,178,Rw,36),labels,selected,"lookBreed",12.5f);
+#if PAW_PACKS
+        }else if(Group.Presets.Count>PresetLimit){
+            int limit=PresetLimit;
+            string[] sections=new string[(Group.Presets.Count+limit-1)/limit];
+            for(int i=0;i<sections.Length;i++)sections[i]=sections.Length>6?(i+1).ToString():T("第 "+(i+1)+" 组","Group "+(i+1));
+            Bar(g,R(Rx,178,Rw,36),sections,Group.Presets.IndexOf(id)/limit,"lookSub",12.5f);
+#else
         }else if(Group.Presets.Count>15){
             string[] sections=new string[(Group.Presets.Count+14)/15];
             for(int i=0;i<sections.Length;i++)sections[i]=T("第 "+(i+1)+" 组","Group "+(i+1));
             Bar(g,R(Rx,178,Rw,36),sections,Group.Presets.IndexOf(id)/15,"lookSub",12.5f);
+#endif
         }else{
             Write(g,Loc.Coats[id],R(Rx,179,239,30),13,ink,true,true);
             Write(g,T("可在左侧切换视角，点击伙伴试动作","Change the view or tap your pet to play."),R(Rx+245,179,304,30),12,muted);
         }
         if(Selection.Group){GroupStage(g);return;}
         string[] tabs={T("预设","Presets"),family==0?T("花色","Markings"):T("配色与贴花","Colour & print"),T("配件","Accessories")};
+#if PAW_PACKS
+        PresetTabs(g,tabs);
+#else
         Bar(g,R(Rx,222,Rw,36),tabs,lookTab,"lookTab",13);
+#endif
         if(lookTab==0)Presets(g);
         if(lookTab==1){if(family==0)FurEditor(g,id,looks[id]);else PrintEditor(g,id,looks[id]);}
         if(lookTab==2)Jewelry(g,id,looks[id]);
@@ -123,6 +144,11 @@ sealed partial class StudioWindow
         var all=AnimalBook.Groups;var cache=AvailableTiles();
         int count=PageCount;
         page=Math.Max(0,Math.Min(page,count-1));
+        bool withFigures=page==0 && current.ArtReady;
+        if(withFigures){
+            if(art.Count>64-TileCount-5)ClearLooks();
+            if(art.Count==0 && galleryIcons!=null)galleryIcons.Restore(art);
+        }
         Write(g,T("小伙伴","Friends"),R(Rx,137,167,34),16,ink,true,true);
         if(count>1){
             Btn(g,R(Rx+177,139,31,29),"‹","lookPrev",0);
@@ -156,16 +182,18 @@ sealed partial class StudioWindow
                     float d=side*.53f,x=cx+(n%3-1+(n>=3?.5f:0))*d*.76f;
                     float y=cy+(n<3?-.19f:.18f)*side;
                     int k=Outfits.Figure+25+n;
-                    g.DrawImage(Sample(k,looks[k],-57),R(x-d*.5f,y-d*.5f,d,d));
+                    g.DrawImage(Sample(k,looks[k],-57,n+1),R(x-d*.5f,y-d*.5f,d,d));
                 }
             }else{
                 int id=slot<0?Outfits.Figure+drafts[1].Id:lastIds[slot];
-                g.DrawImage(Sample(id,looks[id],-66),R(cx-side*.5f,cy-side*.5f,side,side));
+                g.DrawImage(Sample(id,looks[id],-66,slot==-1?0:-1),R(cx-side*.5f,cy-side*.5f,side,side));
             }
             if(on)Check(g,box.Right-14,box.Top+14);
             Write(g,label,R(box.Left+4,box.Bottom-26,w-8,23),13,on?accentInk:ink,true);
             AddZone(box,tag,key,label,on);
         }
+        if(withFigures && (galleryIcons==null || !galleryIcons.Matches(figureSlots)))
+            galleryIcons=new FigureIcons(figureSlots,art);
     }
     void HamsterPresets(Graphics g){
         int id=Selection.Id;

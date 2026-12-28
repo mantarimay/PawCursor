@@ -4,8 +4,12 @@ internal sealed partial class Cat
 {
     // Constant work per pose. The hot loop reads material IDs from the
     // visibility buffer; a far-side patch cannot bleed through a limb.
+    bool inkMustelid,inkPercher,inkDuck;
     void AnimalPalette()
     {
+        inkMustelid=Mustelid;
+        inkPercher=Percher;
+        inkDuck=animal.Kind=="duck";
         fur=animal.Coat;stripe=animal.Detail;seam=animal.Edge;
         iris=animal.Iris;pupil=animal.Ink;lid=animal.Ink;border=animal.Edge;
         peach=animal.Inner;muzzle=animal.Cream;shadeLo=animal.Edge;shadeHi=RGB(0xfff8ea);
@@ -64,10 +68,10 @@ internal sealed partial class Cat
     int FacePattern(double x,double y,double z)
     {
         double ax=Math.Abs(x);
-        if(Mustelid)return MustelidMask(x,y,z);
-        if(Percher)return PerchMask(x,y,z);
+        if(inkMustelid)return MustelidMask(x,y,z);
+        if(inkPercher)return PerchMask(x,y,z);
         if(Ham!=null)return HamsterMask(x,y,z);
-        if(animal.Kind=="duck")return DuckMask(x,y,z);
+        if(inkDuck)return DuckMask(x,y,z);
         if(z<.4)return fur;
         int f=fur;
         if(animal.Mask==MaskType.Cheeks){
@@ -81,8 +85,11 @@ internal sealed partial class Cat
             if(q<1||y<.5&&y>-16&&ax<17)f=muzzle;
         }else if(animal.Muzzle==MuzzleType.Split&&y<-2.6&&ax<9)f=muzzle;
         if(z>3){
-            foreach(Patch mark in animal.Marks)if(mark.Includes(ax,y))
-                f=mark.pigment==3||mark.pigment==4&&tintBlush?patternPaint:mark.pigment==0?fur:mark.pigment==1?muzzle:animal.Paint(mark.pigment);
+            Patch[] marks=animal.Marks;
+            for(int i=0;i<marks.Length;i++)if(marks[i].Includes(ax,y)){
+                int ink=marks[i].pigment;
+                f=ink==3||ink==4&&tintBlush?patternPaint:ink==0?fur:ink==1?muzzle:animal.Paint(ink);
+            }
         }
         return f;
     }
@@ -111,8 +118,8 @@ internal sealed partial class Cat
     }
     int TorsoInk(V q)
     {
-        if(Mustelid)return MustelidBodyInk(q);
-        if(animal.Kind=="duck")return DuckTorsoInk(q);
+        if(inkMustelid)return MustelidBodyInk(q);
+        if(inkDuck)return DuckTorsoInk(q);
         if(Ham!=null)return HamsterBodyInk(q);
         if(Bird){
             V v=body.Inverse(q-V.Mix(hips,chest,.42));
@@ -127,7 +134,7 @@ internal sealed partial class Cat
     }
     int LimbInk(int id,V q)
     {
-        if(animal.Kind=="duck")return DuckLimbInk(id,q);
+        if(inkDuck)return DuckLimbInk(id,q);
         int i=(id-Leg)&3;
         if(Bird)return i<2?tipPaint:(look[4]!=0?footPaint:animal.Sole);
         int skin=fur;
@@ -159,16 +166,15 @@ internal sealed partial class Cat
         if(id==Yarn)return YarnPigment(x,y,z,light);
         if(id==Seed||id==SeedLine)return Velvet(id==Seed?RGB(0xa6642c):RGB(0xffdf94),light);
         V q=new V(x,y,z);
-        if(id==Skull) {
-            V t=face.Inverse(q-head)*invHead;
-            return Mask(t.x,t.y,t.z,light);
-        }
-        if(Percher)return PerchInk(q,id,light);
+        if(inkPercher)return PerchInk(q,id,light);
         int c;
         if(id==EarLeft||id==EarRight)c=EarTint(q,id);
-        else if(id==Beak)c=animal.Kind=="duck"?DuckBillInk(q):footPaint;
+        else if(id==Beak)c=inkDuck?DuckBillInk(q):footPaint;
         else if(id==Tongue)c=RGB(0xb94538);
-        else if(id==Trunk)c=PrintedBody(q,TorsoInk(q));
+        else if(id==Trunk){
+            c=TorsoInk(q);
+            if(!originalSkin)c=PrintedBody(q,c);
+        }
         else if(id>=Tail&&id<=Tail+Segments){
             if(Ham!=null)c=tipPaint;
             else{

@@ -1,10 +1,30 @@
 ﻿param(
     [switch]$Test,
-    [switch]$Preview
+    [switch]$Preview,
+    [switch]$Offline,
+    [switch]$ManagedOnly
 )
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
+    # Match the published layout. Preview and comparison builds can still
+    # use the standalone managed renderer without loading companion packs.
+    if (!$Preview -and !$ManagedOnly) {
+        $out = Join-Path $PSScriptRoot 'bin'
+        & .\tools\runtime\build.ps1 -Output $out -Tests:$Test -Offline:$Offline
+        if ($Test) {
+            $check = Start-Process -FilePath "$out\PawCursor.exe" -ArgumentList '--test' -WindowStyle Hidden -PassThru
+            if (!$check.WaitForExit(240000)) { $check.Kill(); throw 'Test timed out' }
+            if ($check.ExitCode -ne 0) { throw "Application test failed ($($check.ExitCode))" }
+            & "$out\Pocket.Verify.exe"
+            if ($LASTEXITCODE) { throw 'Desktop integration failed' }
+            & "$out\UpdateChecks.exe" $PSScriptRoot
+            if ($LASTEXITCODE) { throw 'Update checks failed' }
+            & "$out\WindowsWindowChecks.exe" $PSScriptRoot
+            if ($LASTEXITCODE) { throw 'Update dialog checks failed' }
+        }
+        return
+    }
     $compiler = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     if (!(Test-Path -LiteralPath $compiler)) { throw '64-bit .NET Framework compiler required' }
     $out = if ($Preview) { 'bin\preview' } else { 'bin' }

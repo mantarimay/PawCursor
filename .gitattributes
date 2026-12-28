@@ -15,4 +15,10 @@ LICENSE text eol=lf
 *.wav binary
 *.ico binary
 *.bin binary
+*.paw binary
+/updates/**/*.txt binary
+/tools/runtime/checks-updates/fixtures/*.txt binary
+*.rs text eol=lf
+*.toml text eol=lf
+*.lock text eol=lf
 *.jpg binary

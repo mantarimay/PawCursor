@@ -1,0 +1,19 @@
+[package]
+name = "paw_raster"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license-file = "../../LICENSE"
+
+[features]
+# Reproduce the non-AVX2 rendering path on newer test machines.
+force-scalar = []
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+strip = "symbols"

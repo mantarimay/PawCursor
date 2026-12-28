@@ -69,6 +69,19 @@ internal sealed class Pursuit
         }
         return best;
     }
+    // The close follower makes space for its tail by walking a short arc
+    // around the stop point before it sits. Prefer the open side near edges.
+    public double FacingAtRest(double width,double height)
+    {
+        double sign=cursor.x>width-74 ? 1:-1;
+        if(width<148)sign=cursor.x>width/2 ? 1:-1;
+        double toward=Ease.Delta(yaw)*sign;
+        if(toward>.49 && toward<1.36 && cursor.z*Axes.Below>76)return yaw;
+        double shallow=sign*Math.PI*.25, steep=sign*Math.PI*.35;
+        double candidate=Math.Abs(Ease.Delta(steep-yaw))<Math.Abs(Ease.Delta(shallow-yaw))?steep:shallow;
+        if(cursor.z*Axes.Below<67 && height>133)candidate=sign*1.25;
+        return candidate;
+    }
     public void Observe(V pointer,double time)
     {
         // Include stationary samples. Otherwise the first movement after a
@@ -109,8 +122,34 @@ internal sealed class Pursuit
         curb=speed*Math.Sqrt(normal.x*normal.x+.72*.72*normal.z*normal.z);
         pivoting=backing=false;
     }
+    // A cursor attachment has no acceleration or catch-up phase. Only the
+    // pose is filtered. Derive the gait from the distance actually covered,
+    // never extrapolate a position from the velocity or from the last frame.
+    public void Attach(V at,double face,double dt,bool reset,bool strike,bool reduced)
+    {
+        V step=at-center;
+        double dist=step.Length;
+        center=at;
+        previous=cursor;
+        chaseVel=new V();
+        travel=reset || reduced ? new V() : step/Math.Max(dt,dist/590);
+        speed=travel.Length;
+        if(speed>32 && !strike)
+        {
+            double heading=Math.Atan2(travel.x,travel.z);
+            face+=Ease.Delta(heading-face)*Ease.Ramp(speed,32,120);
+        }
+        double gap=Ease.Delta(face-yaw);
+        double limit=(strike?32:13)*dt;
+        double turn=reset || reduced?gap:Ease.Bound(gap,-limit,limit);
+        yaw=target=Ease.Delta(yaw+turn);
+        turnRate=reset || reduced?0:turn/dt;
+        pivoting=Math.Abs(turnRate)>.10;
+        curb=Math.Max(speed,Math.Abs(turnRate)*12);
+        backing=false;
+    }
     bool backing;
-    public void Follow(V goal,V lead,double dt,bool freeze,bool brake,bool fastReturn)
+    public void Follow(V goal,V lead,double dt,bool freeze,bool brake,bool fastReturn,bool tether=false)
     {
         V origin=center;
         if(!freeze)
@@ -122,10 +161,10 @@ internal sealed class Pursuit
                 V point=V.Mix(previous,goal,(double)n/steps);
                 V ray=point-center;
                 double distance=ray.Length;
-                double pace=Visible(lead);
+                double pace=tether?Math.Sqrt(lead.x*lead.x+.30*lead.z*lead.z):Visible(lead);
                 if(reverse>7&&pace>110&&!brake&&!pivoting)backing=true;
                 if(pace<70||brake||ray.Dot(lead)>.3*Radius*lead.Length)backing=false;
-                V anticipation=lead*(.045+.060*Ease.Ramp(pace,150,420));
+                V anticipation=lead*(.045+(tether?.070:.060)*Ease.Ramp(pace,150,420));
                 if(anticipation.Squared>Radius*Radius*2.56)
                     anticipation=anticipation.Unit(V.Z)*(1.6*Radius);
                 V aim=ray+anticipation;
@@ -140,7 +179,7 @@ internal sealed class Pursuit
                     target=Math.Atan2(aim.x,aim.z);
 
                 // Damped heading with a stable choice of side through a U-turn.
-                double sprint=Ease.Ramp(pace,280,850);
+                double sprint=tether?0:Ease.Ramp(pace,280,850);
                 double angle=Ease.Delta(target-yaw);
                 if(Math.Abs(angle)>2.6&&spinSign==0)spinSign=Math.Sin(yaw)>0?-1:1;
                 if(Math.Abs(angle)>2.4&&spinSign!=0&&Math.Sign(angle)!=spinSign)
@@ -163,7 +202,22 @@ internal sealed class Pursuit
                 //   - Close & normal-pace zone: unhurried-to-brisk walking (up to ~245) without prematurely galloping
                 //   - Far or fast-moving zone: smooth acceleration into trot -> full gallop (up to ~1060)
                 //   - Smooth deceleration back through trot -> walk -> idle as kitten nears cursor
-                if(distance>rad)
+                if(tether)
+                {
+                    // The cursor is the end of a short lead, not a destination
+                    // that a runner has to accelerate to. Preserve the part of
+                    // a turn that happens inside the reach of the forepaws.
+                    if(distance>rad)
+                    {
+                        double excess=distance-rad;
+                        double slip=Math.Min(34,excess*Math.Exp(-h/.026));
+                        center+=ray*((excess-slip)/distance);
+                        ray=point-center;
+                        distance=rad+slip;
+                    }
+                    chaseVel=new V();
+                }
+                else if(distance>rad)
                 {
                     double outside=distance-rad;
                     double far=Ease.Ramp(outside,94,265);
@@ -197,15 +251,16 @@ internal sealed class Pursuit
                 double alignment=distance<.45*rad?1:Ease.Ramp(ray.Dot(front)/Math.Max(.001,distance),-.1,.7);
                 V error=ray-front*rad;
                 double along=lead.Dot(front);
-                double walkBack=Ease.Ramp(pace,4,13)*Ease.Ramp(pace,125,95);
-                if(error.Squared>.000001 && distance<=rad+12)
+                double walkBack=Ease.Ramp(tether?reverse:pace,4,13)*Ease.Ramp(pace,125,95);
+                if(error.Squared>.000001 && (tether || distance<=rad+12))
                 {
                     double rest=210*alignment*(1-.90*Ease.Ramp(pace,260,700))*(backing?.15:1)*Ease.Ramp(distance,rad+12,rad);
+                    if(tether)rest=200*alignment*(distance>rad+.5?.4:1)*(backing?.15:1)*(1-.92*Ease.Ramp(pace,260,700));
                     double limit=rest*h/Math.Max(.0001,Visible(error));
                     double weight=1-.85*walkBack*Ease.Ramp(-along,4,25);
                     center+=error*(weight*Math.Min(Ease.Follow(1/.06,h),limit));
                 }
-                if(along<-4 && distance<=rad+14)
+                if(along<-4 && (tether || distance<=rad+14))
                 {
                     reverse=Math.Min(60,reverse-along*h*Visible(front));
                     V right=Right(yaw);

@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Globalization;
+using System.Drawing.Imaging;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
 
 sealed partial class StudioWindow
 {
@@ -52,12 +56,108 @@ sealed partial class StudioWindow
         return T(partsZh[index],partsEn[index]);
     }
     string GroupName(AnimalFamily group){return T(group.Zh,group.En);}
-    Bitmap Sample(int id,PetLook v,int angle){
-        string key=id.ToString(CultureInfo.InvariantCulture)+"/"+angle+"/"+v.Pack();
+    struct PortraitKey : IEquatable<PortraitKey>
+    {
+        readonly int id,angle;
+        readonly bool outline;
+        readonly PetLook look;
+#if PAW_PACKS
+        readonly string key;
+#endif
+        internal PortraitKey(int id,PetLook look,int angle)
+        {
+            this.id=id;this.angle=angle;this.look=look;outline=Cat.BodyOutline;
+#if PAW_PACKS
+            key=PawCatalog.KeyFor(id);
+#endif
+        }
+        public bool Equals(PortraitKey other)
+        {
+#if PAW_PACKS
+            if(key!=other.key)return false;
+#endif
+            return id==other.id && angle==other.angle && outline==other.outline && look.Equals(other.look);
+        }
+        public override bool Equals(object other){return other is PortraitKey && Equals((PortraitKey)other);}
+        public override int GetHashCode(){return ((id*397+angle)*31+(int)look.Print)*31+(int)look.Hat*5+(int)look.Collar;}
+    }
+    // The first gallery uses one character and all five balls. A tiny,
+    // bounded copy of their exact premultiplied pixels avoids rebuilding
+    // six complete animated bodies after the desktop evicts those bodies.
+    // A PNG round-trip can round partially transparent edge colours.
+    sealed class FigureIcons
+    {
+        readonly PortraitKey[] keys;
+        readonly Size[] sizes;
+        readonly byte[] packed;
+        internal FigureIcons(PortraitKey[] slots,Dictionary<PortraitKey,Bitmap> images)
+        {
+            keys=(PortraitKey[])slots.Clone();
+            sizes=new Size[keys.Length];
+            using(var bytes=new MemoryStream()){
+                using(var zip=new DeflateStream(bytes,CompressionLevel.Fastest,true)){
+                    for(int i=0;i<keys.Length;i++){
+                        var image=images[keys[i]];
+                        sizes[i]=image.Size;
+                        CopyPixels(image,zip,true);
+                    }
+                }
+                packed=bytes.ToArray();
+            }
+        }
+        internal bool Matches(PortraitKey[] slots)
+        {
+            for(int i=0;i<keys.Length;i++)if(!keys[i].Equals(slots[i]))return false;
+            return true;
+        }
+        internal void Restore(Dictionary<PortraitKey,Bitmap> images)
+        {
+            using(var bytes=new MemoryStream(packed,false))
+            using(var zip=new DeflateStream(bytes,CompressionMode.Decompress)){
+                for(int i=0;i<keys.Length;i++){
+                    var image=new Bitmap(sizes[i].Width,sizes[i].Height,PixelFormat.Format32bppPArgb);
+                    try{CopyPixels(image,zip,false);images.Add(keys[i],image);}
+                    catch{image.Dispose();throw;}
+                }
+            }
+        }
+        static void CopyPixels(Bitmap image,Stream stream,bool save)
+        {
+            var row=new byte[image.Width*4];
+            var pixels=image.LockBits(new Rectangle(Point.Empty,image.Size),
+                save?ImageLockMode.ReadOnly:ImageLockMode.WriteOnly,PixelFormat.Format32bppPArgb);
+            try{
+                for(int y=0;y<pixels.Height;y++){
+                    var address=IntPtr.Add(pixels.Scan0,pixels.Stride*y);
+                    if(save){
+                        Marshal.Copy(address,row,0,row.Length);
+                        stream.Write(row,0,row.Length);
+                    }else{
+                        for(int offset=0;offset<row.Length;){
+                            int count=stream.Read(row,offset,row.Length-offset);
+                            if(count==0)throw new EndOfStreamException();
+                            offset+=count;
+                        }
+                        Marshal.Copy(row,0,address,row.Length);
+                    }
+                }
+            }finally{image.UnlockBits(pixels);}
+        }
+    }
+    readonly PortraitKey[] figureSlots=new PortraitKey[6];
+    FigureIcons galleryIcons;
+    Cat portraitRenderer;
+    Bitmap RenderPortrait(int id,PetLook v,double angle){
+        if(portraitRenderer==null)portraitRenderer=Renderer(galleryScratch,2);
+        return AnimalBook.Portrait(portraitRenderer,id,v,angle);
+    }
+    Bitmap Sample(int id,PetLook v,int angle,int icon=-1){
+        var key=new PortraitKey(id,v,angle);
+        if(icon>=0)figureSlots[icon]=key;
         Bitmap b;
         if(!art.TryGetValue(key,out b)){
             if(art.Count>=64)ClearLooks();
-            b=id>=Outfits.Figure?Pocket.Art.StyledPortrait(id-Outfits.Figure,v):AnimalBook.Portrait(id,v,angle*.01);
+            b=id>=Outfits.Figure?Pocket.Art.StyledPortrait(id-Outfits.Figure,v):RenderPortrait(id,v,angle*.01);
             art.Add(key,b);
         }
         return b;
@@ -84,7 +184,11 @@ sealed partial class StudioWindow
     }
     void Presets(Graphics g){
         if(family!=0){DollPresets(g);return;}
+#if PAW_PACKS
+        if(HamsterCards){HamsterPresets(g);return;}
+#else
         if(Group.Code=="hamster"){HamsterPresets(g);return;}
+#endif
         var presets=VisiblePresets;
         int cols=presets.Count>8?5:presets.Count>3?4:3;
         int rows=(presets.Count+cols-1)/cols;
@@ -107,12 +211,18 @@ sealed partial class StudioWindow
     }
     void FurEditor(Graphics g,int id,PetLook look){
         int index=0;
+#if PAW_PACKS
+        var animal=AnimalBook.Get(id);
+        bool frontal=animal!=null && animal.Group=="milkfrog";
+#else
+        bool frontal=Group.Code=="milkfrog";
+#endif
         foreach(PrintType print in AnimalBook.Patterns(id)){
             var v=look;v.Print=print;int n=(int)print;
             string label=PartnerTitles.Print(n,current.Lang);
             float width=(Rw+8f)/AnimalBook.Patterns(id).Length;
             var tile=R(Rx+index*width,268,width-8,98);
-            int angle=Group.Code=="milkfrog"?0:print==PrintType.Saddle||print==PrintType.Ring?-123:-53;
+            int angle=frontal?0:print==PrintType.Saddle||print==PrintType.Ring?-123:-53;
             ArtTile(g,tile,id,v,"lookPrint",n,label,look.Print==print,angle,12,null);
             index++;
         }

@@ -10,7 +10,10 @@ internal struct FrameInput
     public string demo;
 
     // Desktop-only hints. The Studio continues to exercise the full gestures.
-    public bool dragging, precision, noPointer, reduced, menu;
+    public bool dragging, precision, noPointer, reduced, menu, textPointer;
+    public bool classic, directHit, tether, obscured, canGrab, shapeUnavailable;
+    public double reach;
+    public double lockX,lockY,face;
     public System.Drawing.RectangleF caret;
     public bool guided, anchored, allowPet, leftHeld, smartGestures, fastPull, onStage;
     public double gazeX, gazeY, pointerSpeed;
@@ -27,6 +30,7 @@ internal sealed partial class Kitten
     public string state;
     public int hit;
     public bool voice,ball;
+    public double ContactWeight { get { return hit!=0?1:paw==0?0:Ease.Window(swatTime,.04,.4,.51,.92); } }
     public string motionCue;
     public double x,y;
 
@@ -34,6 +38,7 @@ internal sealed partial class Kitten
     V restAnchor,centerOfPlay,jumpFrom,jumpTo,jumpSlideVel;
     double rest,age,blend,stride,fast,slow,look,blink,pause,lookX,lookY;
     double busyAge,hold,heldTime,releaseTime,quietWheel,rollSpeed,rollPhase,scrollEnergy,step;
+    V pawPlant;
     double swatTime,tapDelay,calling=-1,queued,volume,stillTime;
     double earSpring,earVel,prevSpeed,peakCursorSpeed,gaitMix;
     double jumpDuration,jumpHeight,jumpYaw,pounceCooldown,jumpRadius;
@@ -43,6 +48,7 @@ internal sealed partial class Kitten
     double blinkTimer,nextBlink,blinkDur,earTwitchTimer,earTwitchNext;
     int paw,pending,wheelSign,blinkKind,earTwitchSide,activeToy;
     int lastPaw,afterNext;
+    bool attached;
     double tempo;
     Posture lastStrike,strokeFrom;
     string action,manual,nextDemo;
@@ -271,10 +277,23 @@ internal sealed partial class Kitten
         age=0;
     }
 
-    void TrackGait(double dt)
+    void TrackGait(double dt,bool tether=false)
     {
         bool run=action=="run",walking=action=="walk";
         double speed=path.curb;
+        if(tether)
+        {
+            // Brake the moment the projected speed drops on a turn. Only
+            // sustain a run when the pointer has really picked up speed.
+            slow=speed<9?slow+dt:0;
+            fast=speed>185 && !path.pivoting?fast+dt:0;
+            bool gallop=!path.pivoting && (run?speed>=130:fast>.07*Ease.Ramp(speed,290,190));
+            if(gallop)Change("run",.12);
+            else if(speed>20 || ((walking || run) && slow<=.05))Change("walk",.12);
+            else Change("idle",.17);
+            gaitMix=Ease.Mix(gaitMix,gallop?1:0,Ease.Follow(gallop?19:24,dt));
+            return;
+        }
         // Start trotting before the walk has to slide its planted feet.
         double targetMix=Ease.Ramp(speed,130,265);
         gaitMix=Ease.Mix(gaitMix,targetMix,Ease.Follow(targetMix>gaitMix?10:9,dt));
@@ -295,6 +314,8 @@ internal sealed partial class Kitten
         double target=length*Ease.Mix(2.4,2.9,g);
         double stretch=demo?1:Ease.Bound(path.speed/target,1,Ease.Mix(1.22,1.32,g)+.42*Math.Pow(Math.Sin(path.yaw),4));
         double v=path.travel.Dot(Pursuit.Forward(path.yaw));
+        if(attached && !demo && Math.Abs(v)<path.curb*.38)
+            v=Math.Max(28,path.curb*.55);
         double rate=demo?target/length:v/(length*stretch);
         double minRate=Ease.Mix(-3.5,1.6,Ease.Ramp(g,.35,.85));
         double maxRate=Ease.Mix(3.6,4.6,g);
@@ -489,15 +510,29 @@ internal sealed partial class Kitten
         // with eyes/head instead of dodging or backing away, while still letting a walking cat
         // finish approaching a distant stopped cursor!
         bool atRest=action=="idle"||action=="sit"||restingSleep||action=="pet";
-        bool inDeadzone=!f.fastRest&&!eventNow&&!idleQuirkPlaying&&atRest&&(
+        bool inDeadzone=!f.tether&&!f.classic&&!f.fastRest&&!eventNow&&!idleQuirkPlaying&&atRest&&(
             (inPetZone&&path.screenSpeed<560)||
             (contact&&hoverY<26&&hoverY>-49&&Math.Abs(hoverX)<40&&path.screenSpeed<420)||
             (!f.guided&&visibleGap<path.RestRadius+16&&restMove<15&&path.screenSpeed<180));
         double stepThreshold=f.guided && !f.anchored ? 20 : 96;
-        bool sitWatch=!f.fastRest&&(action=="sit"||action=="loading")&&!eventNow&&!idleQuirkPlaying&&visibleGap<stepThreshold;
-        bool moved=f.fastRest?restMove>2.5:(restingSleep?(!inPetZone&&restMove>34):(!sitWatch&&!inDeadzone&&restMove>2.5));
+        bool sitWatch=!f.tether&&!f.classic&&!f.fastRest&&(action=="sit"||action=="loading")&&!eventNow&&!idleQuirkPlaying&&visibleGap<stepThreshold;
+        bool moved=f.tether?restMove>2:(f.fastRest?restMove>2.5:(restingSleep?(!inPetZone&&restMove>34):(!sitWatch&&!inDeadzone&&restMove>2.5)));
+        if(f.classic)
+        {
+            V at=Plane(new V(f.lockX,0,f.lockY),unit);
+            moved=!f.reset && !f.reduced && (at-path.center).Squared>.0001;
+            if(moved && (atRest || idleQuirkPlaying || action=="wake" || action=="loading" || action=="rise"))
+            {
+                // Begin a stride on the first translated frame, including
+                // after a nap. A planted pose must not slide with the pointer.
+                feet.Reset();
+                restingSleep=idleQuirkPlaying=fastWake=false;
+                pause=0;
+                Change("walk",.058);
+            }
+        }
         // Tiny accidental mouse nudge while sleeping triggers a lazy ear-twitch & eye-slit peek without yanking awake!
-        if(!f.fastRest&&restingSleep&&!eventNow&&restMove>2.5&&restMove<=34&&path.screenSpeed>12)
+        if(!f.tether&&!f.fastRest&&restingSleep&&!eventNow&&restMove>2.5&&restMove<=34&&path.screenSpeed>12)
             sleepPeek=1;
         sleepPeek=Math.Max(0,sleepPeek-dt*1.15);
         startleCooldown=Math.Max(0,startleCooldown-dt);
@@ -511,6 +546,12 @@ internal sealed partial class Kitten
             {
                 idleQuirkPlaying=false;
                 Change("idle",.15);
+            }
+            if(f.tether && moved && (action=="sit" || action=="loading"))
+            {
+                pause=0;
+                feet.Reset();
+                Change("walk",.065);
             }
             if(restingSleep&&f.scroll==0)
             {
@@ -539,7 +580,7 @@ internal sealed partial class Kitten
         bool playing=action=="spinFall"||action=="purr360";
         // Gentle petting / head-scritch detector: stroking slowly over the kitten's head/back
         // melts it into a blissful purr; deadzone keeps the kitten still while your cursor approaches!
-        bool canPet=!f.fastRest&&(atRest||idleQuirkPlaying)&&!eventNow&&paw==0&&
+        bool canPet=!f.tether&&!f.fastRest&&(atRest||idleQuirkPlaying)&&!eventNow&&paw==0&&
             calling<0&&shakes.Count<2&&(manual==""||idleQuirkPlaying);
         double strokeSpeed=f.guided?f.pointerSpeed:path.screenSpeed;
         bool stroking=canPet&&(action=="pet"?inPetExit:inPetZone)&&strokeSpeed>=12&&strokeSpeed<=(action=="pet"?560:480);
@@ -598,7 +639,8 @@ internal sealed partial class Kitten
         }
         // Detect gestures on the hand, never on a freshly chosen blank area.
         V gesture=f.guided?new V(f.gazeX,0,f.gazeY):pixels;
-        bool watchShake=!f.guided || f.smartGestures;
+        bool watchShake=!f.guided || f.smartGestures ||
+            ((f.classic || f.tether) && f.directHit && !f.reduced && !eventNow && !f.leftHeld && !f.busy);
         if(!watchShake || playing || pouncing || petting || stroking || startling || f.scroll!=0 ||
             f.grab || manual!="" || (f.guided && (f.reset || paw!=0)))shakes.Clear(gesture,f.time,.16);
         int shake=watchShake?shakes.Push(gesture,f.time):0;
@@ -610,7 +652,7 @@ internal sealed partial class Kitten
             playing=true;
         }
         bool settledHug=false;
-        if(action=="spinFall"&&age>=3.6 || action=="purr360"&&
+        if(action=="spinFall"&&(age>=3.6 || (f.classic || f.tether) && eventNow) || action=="purr360"&&
             (age>=2.6 || Pursuit.Visible(point-centerOfPlay)>175 || f.press!=0||f.grab))
         {
             settledHug=panda && action=="purr360" && age>=2.6 &&
@@ -759,16 +801,16 @@ internal sealed partial class Kitten
         // Start a chase from planted paws. Bringing the hips up takes a few
         // frames; allowing Follow to accelerate through them drags a seated cat.
         bool lowRest=action=="sit"||action=="loading"||action=="idle";
-        if(!f.fastRest && manual=="" && visibleGap>=stepThreshold && !willHold && lowRest && body.hips.y<23)
+        if(!f.tether && !f.classic && !f.fastRest && manual=="" && visibleGap>=stepThreshold && !willHold && lowRest && body.hips.y<23)
         {
             pause=0;
             path.pivoting=false;
             Change("rise",.18);
         }
         bool rising=action=="rise" && age<.18;
-        bool waking=action=="wake" && fastWake && age<.29 && !eventNow;
-        bool watching=settledHug||sitWatch||inDeadzone||(!f.fastRest&&petCharge>.08&&visibleGap<96)||
-            (restingSleep&&!moved&&!eventNow);
+        bool waking=!f.tether && action=="wake" && fastWake && age<.29 && !eventNow;
+        bool watching=f.classic||settledHug||sitWatch||inDeadzone||(!f.fastRest&&petCharge>.08&&visibleGap<96)||
+            ((restingSleep || (f.tether&&action=="sit"))&&!moved&&!eventNow);
         if(moved||eventNow||(manual!=""&&!idleQuirkPlaying)||calling>=0||playing||pouncing||petting||startling||
             action=="roll"||action=="wake"||rising||ball||f.demo!=null&&f.demo!="")
         {
@@ -781,17 +823,18 @@ internal sealed partial class Kitten
                 rest=0;standing=false;
             }
         }
-        else if(!idleQuirkPlaying&&paw==0&&!(inDeadzone&&path.screenSpeed>15)&&path.Settled(watching))rest+=dt;
+        else if(!idleQuirkPlaying&&paw==0&&!(inDeadzone&&path.screenSpeed>15)&&(f.tether||path.Settled(watching)))rest+=dt;
         // Subtle natural energy rhythm: sprinting/pouncing tires slightly; resting/petting recovers
         if(action=="run")energy=Math.Max(.25,energy-dt*.055);
         else if(pouncing)energy=Math.Max(.25,energy-dt*.22);
         else if(action=="sleep"||action=="lieDown"||action=="sit"||petting)energy=Math.Min(1,energy+dt*.085);
         else energy=Math.Min(1,energy+dt*.02);
-        if(!f.anchored&&rest>.5&&!standing&&path.Settled(watching)&&!inPetZone&&!sitWatch)
+        if(!f.anchored&&rest>.5&&!standing&&path.Settled(watching)&&(f.tether||!inPetZone)&&!sitWatch)
         {
             standing=true;
-            double goal=path.RestDirection(0,f.width/f.unit,0,f.height/f.unit/Axes.Below);
-            if(f.guided && Math.Abs(f.gazeX-curCatX)>16*f.unit)
+            double goal=f.tether?path.FacingAtRest(f.width/f.unit,f.height/f.unit):
+                path.RestDirection(0,f.width/f.unit,0,f.height/f.unit/Axes.Below);
+            if(f.guided && !f.tether && Math.Abs(f.gazeX-curCatX)>16*f.unit)
                 goal=f.gazeX<curCatX?-.76:.76;
             if(Math.Abs(Ease.Delta(path.yaw-goal))>.18)path.Pivot(goal,95/Pursuit.Radius);
         }
@@ -848,12 +891,13 @@ internal sealed partial class Kitten
             approachActive=false;
             runApproachTime=0;
         }
-        if(f.fastRest)path.RestRadius=Pursuit.Radius;
+        if(f.tether)path.RestRadius=f.reach;
+        else if(f.fastRest)path.RestRadius=Pursuit.Radius;
         V pursuer=point;
         if(willHold)pursuer+=new V(0,0,7.5/Axes.Below);
         bool brake=shakes.Count>=2||action=="purr360";
         if(action=="purr360")pursuer=centerOfPlay;
-        else if(brake && !f.guided)pursuer=Plane(shakes.Middle,f.unit);
+        else if(brake && (!f.guided || f.tether))pursuer=Plane(shakes.Middle,f.unit);
         releaseTime=Math.Max(0,releaseTime-dt);
         bool hug=panda && action=="purr360";
         if(hug)
@@ -863,10 +907,15 @@ internal sealed partial class Kitten
         }
         bool holdStill=f.anchored||hug||action=="spinFall"||pouncing||petting||startling||rising||waking||
             (!path.pivoting&&watching&&!eventNow&&paw==0&&calling<0);
-        path.Follow(pursuer,brake?new V():path.velocity,dt,holdStill,brake,releaseTime>0);
+        if(f.classic)
+        {
+            V at=Plane(new V(f.lockX,0,f.lockY),unit);
+            path.Attach(at,f.face,dt,f.reset,paw!=0 || f.press!=0,f.reduced);
+        }
+        else path.Follow(pursuer,brake?new V():path.velocity,dt,holdStill,brake,releaseTime>0,f.tether);
         if(playing||pouncing||petting||startling||rising||action=="roll"||manual!=""&&manual!="stretch")return;
-        if(action=="wake"&&age<(fastWake?.29:2.8)&&manual==""&&!eventNow)return;
-        quickRest=f.fastRest;
+        if(action=="wake"&&age<(fastWake?(f.tether?.26:.29):2.8)&&manual==""&&!eventNow)return;
+        quickRest=f.fastRest || f.tether;
         double sitAt=quickRest?1.0:1.55;
         double lieAt=quickRest?2.2:9.0;
         double sleepAt=quickRest?3.71:12.5;
@@ -931,7 +980,7 @@ internal sealed partial class Kitten
         }
         else if(rest>=sitAt&&settled)Change("sit",.34);
         else if(pause>0)pause-=dt;
-        else TrackGait(dt);
+        else TrackGait(dt,f.tether);
     }
 
     Posture BasePose(double dt)
@@ -1141,6 +1190,7 @@ internal sealed partial class Kitten
 
     public void Step(FrameInput f)
     {
+        attached=f.classic || f.tether;
         panda=f.animal==Cat.RedPanda;
 #if PAW_ANIMALS
         panda=AnimalBook.Rig(f.animal)==Cat.RedPanda;
@@ -1153,7 +1203,12 @@ internal sealed partial class Kitten
         if(!initialized||f.reset)
         {
             Reset(point,pixels,f.time);
-            if(f.guided && !f.anchored)
+            if(f.tether)
+            {
+                path.RestRadius=f.reach;
+                path.LandAt(point-Pursuit.Forward(f.face)*f.reach,f.face,new V());
+            }
+            else if(f.guided && !f.anchored)
             {
                 // The smart goal already includes clearance. The normal
                 // chase radius would add a second, direction-dependent gap.
@@ -1224,7 +1279,7 @@ internal sealed partial class Kitten
         {
             // A short startle out of a nap. Open the eyes before the leap,
             // draw the paws underneath, and extend them before touchdown.
-            double u=Ease.Limit(age/.29);
+            double u=Ease.Limit(age/(f.tether?.26:.29));
             double hop=Math.Sin(Math.PI*u);
             Posture awake=Moves.Idle(0);
 #if PAW_ANIMALS
@@ -1272,7 +1327,18 @@ internal sealed partial class Kitten
         if(paw!=0)
         {
             V aim=point;
-            if(f.guided)
+            if(f.tether && f.directHit)
+            {
+                // Keep the toe planted for the rebound. A fast turn can
+                // carry the body away, so never stretch the foreleg after it.
+                if(hit!=0)pawPlant=point;
+                else if(swatTime>.4)
+                {
+                    V distance=pawPlant-point;
+                    aim+=distance*(Math.Min(1,14/Math.Max(.01,distance.Length))*Ease.Ramp(swatTime,.85,.55));
+                }
+            }
+            if(f.guided && !f.directHit)
             {
                 // A smart goal marks the paws, not the click. Swatting at
                 // that point pulls the whole torso backwards. Strike the
@@ -1283,7 +1349,9 @@ internal sealed partial class Kitten
                 double bias=Ease.Bound(ray.Dot(side)*.15,-4,4);
                 aim=path.center+forward*reach+side*(bias+(paw==3?0:paw==1?5:-5));
             }
-            Strike(ref p,aim,Ease.Ramp(path.speed,25,160));
+            double motion=Ease.Ramp(path.speed,25,160);
+            if(f.directHit)motion=f.tether && hit==0?motion*Ease.Ramp(swatTime,.4,.21):0;
+            Strike(ref p,aim,motion);
         }
         if(calling>=0)
 #if PAW_ANIMALS

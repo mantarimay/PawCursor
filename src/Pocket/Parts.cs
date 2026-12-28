@@ -23,7 +23,7 @@ namespace Pocket
         public readonly PointF[] Hull;
         public readonly Bitmap Pixels;
         public Bitmap Coating;
-        public Piece(BinaryReader r, int density)
+        public Piece(BinaryReader r, int density, byte[] buffer)
         {
             Kind = (Kind)r.ReadInt32();
             int px=r.ReadInt32(), py=r.ReadInt32(), w=r.ReadInt32(), h=r.ReadInt32(), points=r.ReadInt32();
@@ -35,14 +35,18 @@ namespace Pocket
             Factor=r.ReadSingle(); HalfEyes=r.ReadSingle();
             Hull=new PointF[points];
             for(int i=0;i<points;i++) Hull[i]=new PointF(r.ReadSingle(),r.ReadSingle());
-            var pixels=r.ReadBytes(w*h*4);
-            if(pixels.Length!=w*h*4) throw new EndOfStreamException();
             Pixels=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
             var data=Pixels.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppPArgb);
             try
             {
                 if(data.Stride!=w*4) throw new InvalidDataException("Image stride");
-                Marshal.Copy(pixels,0,data.Scan0,pixels.Length);
+                for(int pos=0;pos<w*h*4;)
+                {
+                    int read=r.Read(buffer,0,Math.Min(buffer.Length,w*h*4-pos));
+                    if(read==0) throw new EndOfStreamException();
+                    Marshal.Copy(buffer,0,IntPtr.Add(data.Scan0,pos),read);
+                    pos+=read;
+                }
             }
             finally { Pixels.UnlockBits(data); }
         }
@@ -65,7 +69,9 @@ namespace Pocket
                 Scale=r.ReadSingle();Left=r.ReadSingle();Top=r.ReadSingle();Right=r.ReadSingle();Bottom=r.ReadSingle();
                 MidX=(Left+Right)*.5;MidY=(Top+Bottom)*.5;
                 Pieces=new Piece[n];
-                try { for(int i=0;i<n;i++) Pieces[i]=new Piece(r,density); }
+                // Reuse a bounded transfer buffer across the deflated layers.
+                byte[] buffer=new byte[16384];
+                try { for(int i=0;i<n;i++) Pieces[i]=new Piece(r,density,buffer); }
                 catch { Dispose(); throw; }
             }
         }
@@ -88,7 +94,11 @@ namespace Pocket
         static long serial;
         static void Open()
         {
+#if PAW_SPLIT
+            resource=MediaStore.Open("Parts.bin");
+#else
             resource=Assembly.GetExecutingAssembly().GetManifestResourceStream("Parts.bin");
+#endif
             if(resource==null) throw new InvalidDataException("Missing Parts.bin");
             using(var r=new BinaryReader(resource,System.Text.Encoding.UTF8,true))
             {
@@ -130,6 +140,11 @@ namespace Pocket
             figures[id].LastUse=++serial;
             return figures[id];
         }
+        internal static Art.Body CachedBody(int id)
+        {
+            var figure=figures[id];
+            return figure==null ? null : figure.Surface;
+        }
         public static double Width(int id)
         {
             if(id==Group) return 4*77 + Width(FirstBall);
@@ -141,6 +156,24 @@ namespace Pocket
             if(id==Group) return Height(FirstBall)+20;
             var shape=Get(id);
             return (shape.Bottom-shape.Top)*shape.Scale;
+        }
+        // Call between draws, passing all still-active presentations.
+        // A duet uses Classic and the group refers to its five individual balls.
+        public static void Retain(params int[] selections)
+        {
+            if(selections.Length==0) { Release(); return; }
+            for(int id=0;id<Group;id++)
+            {
+                if(figures[id]==null) continue;
+                bool keep=false;
+                foreach(int selected in selections)
+                    if(id==selected || (selected==Group && id>=FirstBall && id<FirstBall+5) ||
+                        (selected==Shelf.Classic && Shelf.IsExpression(id))) { keep=true; break; }
+                if(keep) continue;
+                figures[id].Dispose();
+                figures[id]=null;
+                loaded--;
+            }
         }
         public static void Release()
         {

@@ -4,6 +4,13 @@ using Pocket;
 internal sealed class Words
 {
     readonly int lang;
+#if PAW_PACKS
+    internal string AddPacks {get{return T("添加小伙伴…|新增小夥伴…|Add a companion…|仲間を追加…|친구 추가…");}}
+    internal string MyPacks {get{return T("打开伙伴包文件夹|開啟夥伴包資料夾|Open companion folder|仲間フォルダーを開く|친구 폴더 열기");}}
+    internal string PackAdded {get{return T("已添加小伙伴|已新增小夥伴|Companion added|仲間を追加しました|친구를 추가했어요");}}
+    internal string PackBroken {get{return T("未能载入伙伴包。请检查版本和签名。|無法載入夥伴包，請檢查版本和簽章。|Check the companion pack version and signature.|パックの版と署名をご確認ください。|팩 버전과 서명을 확인하세요.");}}
+    internal string PackWaiting {get{return T("保存或取消试搭后，伙伴包会自动加载。|儲存或取消試搭後會自動載入夥伴包。|Save or cancel your draft to load the new pack.|編集後にパックを読み込みます。|편집 완료 후 팩을 불러와요.");}}
+#endif
     public Words(int langId){lang=langId;}
     string T(string text){return text.Split('|')[lang];}
     public string[] Split(string list){return T(list).Split('/');}
@@ -22,10 +29,20 @@ internal sealed class Words
     public string[] Distances {get{return Split("近一点/适中/多留空间|近一點/適中/多留空間|Close/Medium/Extra space|近め/ふつう/広め|가까이/보통/넉넉하게");}}
     public string Mode {get{return T("陪伴方式|陪伴方式|Mode|モード|동행 모드");}}
     public string Smart {get{return T("智能陪伴|智慧陪伴|Smart|おまかせ|스마트");}}
+    public string Classic {get{return T("经典跟随|經典跟隨|Classic|クラシック|클래식");}}
+    public string ClassicTip {get{return T("贴着指针跑，转弯时绕步，停下来回头看你|貼著游標跑，轉彎時繞步，停下來回頭看你|Runs close, turns with you and looks up at rest|すぐそばを走り、止まるとこちらを向きます|가까이 따라오고 멈추면 고개를 돌려요");}}
+    public string Guard {get{return T("防干扰|防干擾|Pointer|操作の保護|방해 방지");}}
+    public string GuardHint {get{return T("仅用于经典跟随。可在「小伙伴」的跟随模式中切换。|僅用於經典跟隨。可在「小夥伴」的跟隨模式中切換。|For Classic only. Choose it in your companion’s follow menu.|クラシック専用。仲間の追従メニューで選択できます。|클래식 전용이에요. 친구의 따라가기 메뉴에서 선택하세요.");}}
+    public string ClearTip {get{return T("始终让指针露在前面|一律讓游標顯示在前面|Keep the pointer in clear view|ポインタを隠さない|포인터가 가려지지 않게 하기");}}
+    public string DragGuard {get{return T("拖选文字时暂停互动|拖選文字時暫停互動|Pause reactions during text selection|文字選択中は反応を休む|텍스트 선택 중 반응 멈추기");}}
+    public string MarkTip {get{return T("在小伙伴前方标出点击落点|在小夥伴前方標出點擊位置|Show clicks in front of your companion|クリック位置を手前に表示|친구 앞에 클릭 지점 표시");}}
+    public string TextRegion {get{return T("经过文字、调整窗口等精细操作时|經過文字、調整視窗等精細操作時|Over text, resize handles and precision tools|文字やウィンドウの境界に重なったとき|텍스트나 창 크기 조절 영역에서");}}
+    public string[] TextChoices {get{return T("让开,继续跟随,暂时隐藏|讓開,繼續跟隨,暫時隱藏|Step aside,Stay close,Hide briefly|よける,追従を続ける,一時的に隠す|비켜서기,계속 따라가기,잠시 숨기기").Split(',');}}
+    public string TextHint {get{return T("根据指针形状判断，不读取输入内容。|根據游標形狀判斷，不讀取輸入內容。|Uses the pointer shape. Never reads what you type.|ポインタの形で判定し、入力内容は読みません。|포인터 모양으로 구분하며 입력 내용은 읽지 않아요.");}}
     public string Play {get{return T("贴身互动|貼身互動|Playful|いっしょに遊ぶ|가까이 놀기");}}
     public string Park {get{return T("靠边休息|靠邊休息|Rest in place|指定位置で休む|자리 고정");}}
     public string SmartTip {get{return T("点按有回应，滚动翻一圈，拖选时等你|點按有回應，捲動翻一圈，拖選時等你|React to clicks, roll once per scroll and wait during drags|クリックに反応し、スクロールで一回転。ドラッグ中は待ちます|클릭에 반응하고 스크롤하면 한 번 굴러요. 드래그할 땐 기다려요");}}
-    public string PlayTip {get{return T("紧跟鼠标，点按、连续滚动都能互动|緊跟滑鼠，點按、連續捲動都能互動|Follow closely and react to clicks and continuous scrolling|ポインタの近くでクリックや連続スクロールに反応|포인터를 가까이 따라가며 클릭과 연속 스크롤에 반응해요");}}
+    public string PlayTip {get{return T("跑步追上鼠标，点按和连续滚动都能互动|跑步追上滑鼠，點按和連續捲動都能互動|Chase the pointer and react to clicks and scrolling|ポインタの近くでクリックや連続スクロールに反応|포인터를 가까이 따라가며 클릭과 연속 스크롤에 반응해요");}}
     public string ParkTip {get{return T("留在选定位置，偶尔眨眼、打盹|留在選定位置，偶爾眨眼、打盹|Stay in place, blink and nap|指定した場所でまばたきやお昼寝|고른 자리에서 눈을 깜빡이고 낮잠을 자요");}}
     public string PinLater {get{return T("3 秒后取点|3 秒後取點|Pin in 3s|3 秒後に固定|3초 후 고정");}}
     public string TrySize {get{return T("试放 5 秒|試放 5 秒|Try for 5s|5 秒試す|5초 체험");}}
@@ -51,7 +68,7 @@ internal sealed class Words
     public string TrayTip {get{return T("右键托盘图标也能随时暂停或继续|右鍵點選托盤圖示也能隨時暫停或繼續|Right-click the tray icon to pause or resume|トレイの右クリックで一時停止・再開できます|트레이 아이콘을 우클릭해 일시 정지하거나 계속하세요");}}
     public string FitPaused {get{return T("继续陪伴后即可试放|繼續陪伴後即可試放|Resume before trying on desktop|再開後に試せます|바탕 화면 체험 전에 다시 시작하세요");}}
     public string ClosePanel {get{return T("收起控制台|收起控制台|Close Studio|パネルを閉じる|설정 창 닫기");}}
-    public string[] Modes { get {return new[]{Smart,Scenes[1],Scenes[2],Scenes[3],Scenes[4],Scenes[5],Play};} }
+    public string[] Modes { get {return new[]{Smart,Scenes[1],Scenes[2],Scenes[3],Scenes[4],Scenes[5],Play,Classic};} }
     public string[] PauseKeys {get{return new[]{Off,"Alt + Shift + P","Ctrl + Alt + P"};}}
     public string Partners {get{return T("伙伴|夥伴|Partners|仲間|친구");}}
     public string Actions {get{return T("动作|動作|Actions|アクション|동작");}}

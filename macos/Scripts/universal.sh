@@ -14,11 +14,14 @@ arm="$scratch/osx-arm64/PawCursor.app"
 intel="$scratch/osx-x64/PawCursor.app"
 cmp "$arm/Contents/Info.plist" "$intel/Contents/Info.plist"
 cmp "$arm/Contents/Resources/Catalog.json" "$intel/Contents/Resources/Catalog.json"
+binaries=(PawCursor libPawApp.dylib libSkiaSharp.dylib)
+diff -qr "$arm/Contents/Resources/Content" "$intel/Contents/Resources/Content"
+binaries+=(libpaw_packs.dylib libpaw_raster.dylib)
 disk="$scratch/Disk"
 mkdir -p "$disk"
 app="$disk/PawCursor.app"
 ditto "$arm" "$app"
-for file in PawCursor libPawApp.dylib libSkiaSharp.dylib; do
+for file in "${binaries[@]}"; do
     binary="Contents/MacOS/$file"
     lipo -create "$arm/$binary" "$intel/$binary" -output "$app/$binary"
     chmod 755 "$app/$binary"
@@ -26,7 +29,7 @@ for file in PawCursor libPawApp.dylib libSkiaSharp.dylib; do
     lipo -info "$app/$binary"
 done
 sign_app "$app"
-name=PawCursor-2.3.0-macOS-Universal
+name=PawCursor-2.4.1-macOS-Universal
 ditto -c -k --sequesterRsrc --keepParent "$app" "$out/$name.zip"
 ditto -x -k "$out/$name.zip" "$scratch/reopened"
 codesign --verify --deep --strict "$scratch/reopened/PawCursor.app"
@@ -61,7 +64,7 @@ test "$(readlink "$mount/Applications")" = /Applications
 installed="$scratch/Applications/PawCursor.app"
 mkdir -p "$scratch/Applications"
 ditto "$mount/PawCursor.app" "$installed"
-for file in PawCursor libPawApp.dylib libSkiaSharp.dylib; do
+for file in "${binaries[@]}"; do
     cmp "$app/Contents/MacOS/$file" "$installed/Contents/MacOS/$file"
     cmp "$app/Contents/MacOS/$file" "$scratch/reopened/PawCursor.app/Contents/MacOS/$file"
 done

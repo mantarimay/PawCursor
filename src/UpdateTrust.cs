@@ -1,0 +1,8 @@
+#if PAW_PACKS
+// Public verification key for the stable feed. Signing material stays off-repository.
+internal static class UpdateTrust
+{
+    internal const string Modulus="7Di4OXYZnsEyxsRu7ii8LMJ2SbBhvbQXskOb6IuD3coZ0yJlQsEGNjhjmWxRMIU3OrxKZwJ8cKH9lAXF8QtRzyA1+W6QXqXF/O7ew0/O3AMV4R9fAbCiuSexlqzPx9oDmWT6Ry5UUy7Uee/KGXJAvtHFjlb2GtUNU02l1y5tbvTExLGqmB7RglmoREpYHFOnjuB9xwBfrTJPwAA/qZmZ7wXmrYs7xLJnvmKOE9zd8mtCzirKhKLO61yHJpVl4ocOqDJGIhqNZifIuHWo2kAMO1dXcBfIiV9ZFCWzRkF+jKUIFsSJhNBvV98Q2u+1lUCTuhbIBZoSNw0aPUpeLfbgLRLsTRAmgEWFsyyZsq8l5ptcc09dRcudggRsthH673h7YkOXAXjnWVtTs+AdrDHjmAK+lTD5fDD7luit3ECksVHstbyETcCoEtA3VyZf46NWQrt5kz+rGOBk8/Y06Q44SjZn+VMthPFMdwQjatPhUmbZDp4ceJSzuXsCFemoJloZ";
+    internal const string Exponent="AQAB";
+}
+#endif

@@ -39,6 +39,7 @@ namespace Pocket
                 }
                 if(args.Length==0 || args[0]=="comfort")
                     using(var studio=new StudioWindow())studio.Comfort();
+                if(args.Length==0 || args[0]=="classic")ClassicChecks.Run();
                 if(args.Length==0 || args[0]=="steady")SteadyChecks.Run();
                 if(args.Length==0 || args[0]=="interactions")SteadyChecks.Interactions();
                 if(args.Length==0 || args[0]=="panda")PandaChecks.Run();
@@ -95,7 +96,7 @@ partial class DesktopCat
                 {
                     app.area=SystemInformation.VirtualScreen;
                     app.dpi=1; app.CreateSurface();
-                    var pose=app.Render(frame).Result;
+                    var pose=app.Render(frame);
                     Verify.Check(!String.IsNullOrEmpty(pose.state),"cat render");
                 }
                 app.Withdraw();

@@ -14,7 +14,7 @@ Pick load_pick(GKeyFile *k,int kind,const char* section) {
     Pick p{kind};
     p.index=integer(k,section,"index",0,count[kind]-1,kind==Balls?15:0);
     p.size=integer(k,section,"size",0,2,1);
-    p.spot=integer(k,section,"spot",-2,4,-1);
+    p.spot=integer(k,section,"spot",-3,4,-1);
     p.monitor=integer(k,section,"display",-1,127,-1);
     p.x=integer(k,section,"x",0,10000,7400)*.0001;
     p.y=integer(k,section,"y",0,10000,7200)*.0001;
@@ -45,9 +45,16 @@ GdkPixbuf* png(const string& path,int side) {
 }
 
 void Settings::choose(Pick p) {
+#ifdef PAW_PACKS
+    if(!(current()==p))previous_pack=active==Cats?selected_pack:"";
+    if(p.kind==Cats)selected_pack=packs.key(p.index);
+#endif
     if(current()==p)return;
     previous=current(); has_previous=true;
     active=p.kind; slots[active]=p;
+#ifdef PAW_PACKS
+    if(!previous_pack.empty() && packs.id(previous_pack)<0)has_previous=false;
+#endif
 }
 void Settings::load(string directory) {
     dir=directory;
@@ -59,6 +66,9 @@ void Settings::load(string directory) {
     distance=integer(file,"studio","distance",0,2,0);
     reduced=integer(file,"studio","reduced",0,1,0);
     find_space=integer(file,"studio","find_space",0,1,0);
+    keep_clear=integer(file,"studio","keep_clear",0,1,1);
+    pointer_policy=integer(file,"studio","pointer_policy",0,15,4);
+    if((pointer_policy&6)==6)pointer_policy=4;
     muted=integer(file,"studio","muted",0,1,0);
     paused=integer(file,"studio","paused",0,1,0);
     trail=integer(file,"studio","trail",0,1,1);
@@ -75,6 +85,9 @@ void Settings::load(string directory) {
         for(gsize i=0;i<length;i++){
             gint64 id=g_ascii_strtoll(entries[i],nullptr,10);
             if(id<0 || id>296 || to_string(id)!=entries[i])continue;
+#ifdef PAW_PACKS
+            if(id>=count[Cats] && id<256)continue;
+#endif
             gsize n=0;
             auto values=g_key_file_get_integer_list(file,"looks",entries[i],&n,nullptr);
             Look v{};
@@ -93,6 +106,12 @@ void Settings::load(string directory) {
     int last=integer(file,"previous","kind",0,3,-1);
     has_previous=last>=0;
     if(has_previous) previous=load_pick(file,last,"previous");
+#ifdef PAW_PACKS
+    check_updates=integer(file,"updates","automatic",0,1,1);
+    update_source=integer(file,"updates","source",0,2,0);
+    update_stamp=g_key_file_get_int64(file,"updates","last_check",nullptr);
+    load_packs(file);
+#endif
     g_key_file_unref(file);
 }
 bool Settings::save() const {
@@ -100,16 +119,28 @@ bool Settings::save() const {
     GKeyFile* file=g_key_file_new();
     auto set=[&](const char* key,int n){ g_key_file_set_integer(file,"studio",key,n); };
     set("active",active);set("language",lang);set("toy",toy);set("muted",muted);
-    set("distance",distance);set("reduced",reduced);set("find_space",find_space);
+    set("distance",distance);set("reduced",reduced);set("find_space",find_space);set("pointer_policy",pointer_policy);
+    set("keep_clear",keep_clear);
     set("paused",paused);set("trail",trail);set("reaction",play);set("yarn",yarn);set("windowed",windowed);
     set("outline",outline);
-    for(auto row:looks)g_key_file_set_integer_list(file,"looks",to_string(row.first).c_str(),
-                                                   row.second.data(),row.second.size());
+    for(auto row:looks){
+#ifdef PAW_PACKS
+        if(row.first>=count[Cats] && row.first<256)continue;
+#endif
+        g_key_file_set_integer_list(file,"looks",to_string(row.first).c_str(),row.second.data(),row.second.size());
+    }
     for(int k=0;k<4;k++) {
         save_pick(file,keys[k],slots[k]);
         g_key_file_set_integer(file,keys[k],"volume",gain[k]);
     }
     if(has_previous)save_pick(file,"previous",previous);
+#ifdef PAW_PACKS
+    if(!has_previous && !previous_pack.empty())save_pick(file,"previous",previous);
+    g_key_file_set_integer(file,"updates","automatic",check_updates);
+    g_key_file_set_integer(file,"updates","source",update_source);
+    g_key_file_set_int64(file,"updates","last_check",update_stamp);
+    save_packs(file);
+#endif
     gsize len=0;
     char* text=g_key_file_to_data(file,&len,nullptr);
     bool ok=g_file_set_contents_full((dir+"/settings.ini").c_str(),text,len,
@@ -147,13 +178,26 @@ bool Style::valid(const Look& v) const {
 bool Resources::load_catalog(Settings& s) {
     auto locales=get(catalog,"locales"),families=get(catalog,"groups"),all=get(catalog,"styles");
     if(items(locales)!=5 || items(families)<1 || !json_object_is_type(all,json_type_object))return false;
+#ifdef PAW_PACKS
+    int total=items(get(at(locales,0),"cat"));
+    if(!packs.parse(get(catalog,"packKeys"),total) || items(families)>total)return false;
+#else
+    int total=count[Cats];
+#endif
     for(int j=0;j<items(locales);j++){
         auto locale=at(locales,j),moves=get(locale,"petMoves");
-        if(items(get(locale,"cat"))!=count[Cats] || items(moves)!=count[Cats] ||
+        if(items(get(locale,"cat"))!=total || items(moves)!=total ||
            items(get(locale,"prints"))<17)return false;
-        for(int k=0;k<count[Cats];k++)if(items(at(moves,k))!=13)return false;
+        for(int k=0;k<total;k++){
+            if(items(at(moves,k))!=13)return false;
+#ifdef PAW_PACKS
+            auto name=at(get(locale,"cat"),k);
+            if(!json_object_is_type(name,json_type_string) || !*str(name))return false;
+#endif
+        }
     }
-    group_of.fill(-1);
+    group_of.assign(total,-1);
+    line_of.resize(total);
     groups.clear();
     styles.clear();
     for(int j=0;j<items(families);j++){
@@ -166,7 +210,7 @@ bool Resources::load_catalog(Settings& s) {
             if(items(ids)==0)return false;
             for(int n=0;n<items(ids);n++){
                 int id=json_object_get_int(at(ids,n));
-                if(id<0 || id>=count[Cats] || group_of[id]!=-1)return false;
+                if(id<0 || id>=total || group_of[id]!=-1)return false;
                 group_of[id]=j;
                 line_of[id]=k;
                 set.ids.push_back(id);
@@ -176,7 +220,7 @@ bool Resources::load_catalog(Settings& s) {
         groups.push_back(std::move(group));
     }
     for(int group:group_of)if(group<0)return false;
-    for(int k=0;k<3;k++)for(int i=0;i<count[k];i++){
+    for(int k=0;k<3;k++)for(int i=0;i<size(k);i++){
         int id=Pick{k,i}.style_id();
         auto data=get(all,to_string(id).c_str());
         if(!data && k==Balls && i==15)continue;
@@ -200,15 +244,27 @@ bool Resources::load_catalog(Settings& s) {
         if(!style.valid(style.original))return false;
         styles.emplace(id,std::move(style));
     }
+    bind(s);
+    return true;
+}
+void Resources::bind(Settings& s) const {
+#ifdef PAW_PACKS
+    s.bind(*this);
+#endif
     // A corrupt entry must neither invalidate another preset nor reach
     // the renderer as an unchecked pattern, part, or transparent colour.
     for(auto it=s.looks.begin();it!=s.looks.end();){
         auto style=styles.find(it->first);
-        if(style==styles.end() || !style->second.valid(it->second) || it->second==style->second.original)
+        // An explicit outfit can coincide with a newly published default.
+        // Keep the user's choice when a later revision changes it again.
+        bool discard=style==styles.end() || !style->second.valid(it->second);
+#ifndef PAW_PACKS
+        discard=discard || it->second==style->second.original;
+#endif
+        if(discard)
             it=s.looks.erase(it);
         else ++it;
     }
-    return true;
 }
 bool Resources::init(string dir,Settings& s) {
     root=dir+"/";
@@ -216,7 +272,7 @@ bool Resources::init(string dir,Settings& s) {
     if(!catalog || !load_catalog(s))return false;
     icon=png(root+"AppIcon.png",128);
     if(!icon)return false;
-    for (int k=0;k<3;k++)for(int i=0;i<count[k];i++){
+    for (int k=0;k<3;k++)for(int i=0;i<size(k);i++){
         auto path=root+"partner-"+to_string(k)+"-"+to_string(Pick{k,i}.art())+".png";
         auto b=png(path,152);
         if(!b){g_warning("Missing preview: %s",path.c_str());return false;}
@@ -226,7 +282,7 @@ bool Resources::init(string dir,Settings& s) {
         toys[i]=png(root+"toy-"+to_string(i)+".png",128);
         if(!toys[i])return false;
     }
-    if(!custom(s.dir+"/toy.png") && s.toy==6)s.toy=0;
+    if(!s.dir.empty() && !custom(s.dir+"/toy.png") && s.toy==6)s.toy=0;
     return true;
 }
 Resources::~Resources() {

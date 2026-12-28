@@ -3,6 +3,7 @@
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <X11/extensions/XInput2.h>
+#include <X11/extensions/Xfixes.h>
 #include <cstdio>
 
 namespace paw {
@@ -33,6 +34,14 @@ void Desktop::input_x11() {
     xd=XOpenDisplay(nullptr);
     if(!xd)return;
     root=DefaultRootWindow(xd);
+    // Listen for named cursor changes only. No per-frame round trips or
+    // screen reads. Unnamed cursors and Wayland fall back to drag protection.
+    int base=0,fix_error=0,fix_major=2,fix_minor=0;
+    if(!wayland && XFixesQueryExtension(xd,&base,&fix_error) &&
+       XFixesQueryVersion(xd,&fix_major,&fix_minor) && fix_major>=2) {
+        cursor_event=base+XFixesCursorNotify;
+        XFixesSelectCursorInput(xd,root,XFixesDisplayCursorNotifyMask);
+    }
     int event=0,error=0,major=2,minor=0;
     if(!XQueryExtension(xd,"XInputExtension",&xi,&event,&error) ||
        XIQueryVersion(xd,&major,&minor)==BadRequest)xi=-1;
@@ -58,10 +67,27 @@ void Desktop::input_x11() {
         return G_SOURCE_CONTINUE;
     },this);
 }
+void Desktop::classify_cursor(const string& shape) {
+    named_cursor=!shape.empty();
+    text_cursor=shape=="xterm" || shape=="text" || shape=="vertical-text" ||
+        shape=="vertical_text" || shape=="ibeam" || shape=="IBeam";
+    precision_cursor=shape=="crosshair" || shape=="cross" || shape=="tcross" ||
+        shape=="fleur" || shape=="move" || shape=="split_h" || shape=="split_v" ||
+        shape.find("resize")!=string::npos || shape.find("double_arrow")!=string::npos ||
+        shape.find("_side")!=string::npos || shape.find("_corner")!=string::npos;
+}
 void Desktop::pump_x11() {
     while(xd && XPending(xd)) {
         XEvent ev;
         XNextEvent(xd,&ev);
+        if(ev.type==cursor_event) {
+            Atom id=reinterpret_cast<const XFixesCursorNotifyEvent*>(&ev)->cursor_name;
+            char* name=id?XGetAtomName(xd,id):nullptr;
+            string shape=name?name:"";
+            if(name)XFree(name);
+            classify_cursor(shape);
+            continue;
+        }
         if (ev.type==KeyPress && key && int(ev.xkey.keycode)==key) {
             if(now()-prev_time>.35) {
                 prev_time=now();

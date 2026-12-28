@@ -21,7 +21,22 @@ namespace Pocket
         double expires;
         public SpaceMap Nearby { private get; set; }
         public RectangleF Footprint { get; private set; }
-        public byte Alpha { get { return 255; } }
+        readonly ClassicFollow follow=new ClassicFollow();
+        bool classic;
+        // Native desktop overlays supply pointer shape, visibility and drag context.
+        public bool Directional { get; private set; }
+        public bool KeepClear=true;
+        public static DesktopGuide ForDesktop()
+        {
+            return new DesktopGuide{Directional=true,Policy=ClassicFollow.HideOnText};
+        }
+        int policy;
+        public int Policy { get { return policy; } set { policy=ClassicFollow.Sanitize(value); } }
+        public byte Alpha { get { return !classic?(byte)255:Directional?follow.Opacity:follow.Hidden?(byte)0:(byte)255; } }
+        public void Mark(Graphics g,double left,double top)
+        {
+            if(classic)follow.Paint(g,left,top,scale);
+        }
         public bool Audible { get; private set; }
 
         static double Fit(double v, double lo, double hi)
@@ -36,6 +51,8 @@ namespace Pocket
             unavailable=f.noPointer;
             pointer=unavailable && started && !f.reset ? previous : new Vec(f.x,f.y);
             caret=f.caret;
+            bool next=role.Spot==Partner.Classic;
+            if(next!=classic){classic=next;f.reset=true;}
             if(!started || f.reset)
             {
                 started=f.reset=true;
@@ -44,10 +61,33 @@ namespace Pocket
                 above=true;
                 pause=pressure=slow=settled=sinceMove=menuTime=approach=contact=0;
             }
-            speed=(pointer-previous).Length/(dt*scale);
+            Vec movement=pointer-previous;
+            speed=movement.Length/(dt*scale);
             previous=pointer;
             sinceMove+=dt;
             settled=speed<5 ? settled+dt : 0;
+            if(classic)
+            {
+                smart=playAllowed=touching=false;
+                quiet=true;
+                if(Directional)
+                {
+                    follow.Track(ref f,pointer,scale,policy,KeepClear,movement.Y<0);
+                    // When leaving a precision area, appear already headed in
+                    // the direction of travel. No sweep through the pointer.
+                    if(f.reset)
+                    {
+                        double pixels=movement.Length/scale;
+                        f.face=pixels>1 && pixels<135?
+                            Math.Atan2(movement.X,movement.Y/Axes.Below):-Math.PI/4;
+                    }
+                }
+                else follow.Begin(ref f,pointer,work,scale,policy);
+                protective=follow.Protected;
+                Audible=!protective && !f.reduced;
+                if(role.Kind==Partner.Cat && f.press>2)f.press=3;
+                return;
+            }
             smart=!role.Fixed && (role.Spot==Partner.Smart || f.reduced);
             quiet=smart || role.Fixed;
             // Holding the follow target still is independent of performing a
@@ -229,7 +269,37 @@ namespace Pocket
             }
             else if(smart && !circle)target=Destination(role,work,u,f.reset,f.reduced,f.fastPull);
             f.guided=quiet;
-            f.anchored=role.Fixed;
+            f.anchored=role.Fixed || classic;
+            if(classic)
+            {
+                double reach=Pursuit.Radius;
+#if PAW_ANIMALS
+                Creature animal=AnimalBook.Get(role.Id);
+                if(animal!=null && AnimalMotion.UsesOwnStrike(animal))reach=AnimalMotion.Reach(animal);
+#endif
+                f.fastPull=false;
+                if(Directional && !f.reduced)
+                {
+                    f.tether=true;
+                    f.reach=reach;
+                    f.anchored=false;
+                    target=follow.Anchor;
+                    f.directHit=follow.Near;
+                }
+                else
+                {
+                    Vec at=follow.Foot(u,reach,work);
+                    f.classic=true;
+                    f.lockX=at.X-work.Left;
+                    f.lockY=at.Y-work.Top;
+                    f.face=-follow.Side*Math.PI/4;
+                    // Don't reach across a whole window while yielding or at a
+                    // clamped screen edge. The click mark still uses the real tip.
+                    f.directHit=follow.Near && Math.Abs(pointer.Y-at.Y-reach*u*Axes.Below*Math.Sqrt(.5))<5*u;
+                    target=at+new Vec(-follow.Side*reach*u*Math.Sqrt(.5),reach*u*Axes.Below*Math.Sqrt(.5));
+                    if(f.directHit)target=pointer;
+                }
+            }
             f.allowPet=pet;
             f.pointerSpeed=speed*scale/u;
             f.gazeX=pointer.X-work.Left;
@@ -239,6 +309,14 @@ namespace Pocket
             if(circle)kitten.WatchMouse(ref f,fall);
             kitten.Step(f);
             Vec foot=new Vec(work.Left+kitten.x,work.Top+kitten.y);
+            if(f.tether)
+            {
+                foot=follow.Display(foot,follow.Anchor,work,u,dt,f.reset,KeepClear,
+                    kitten.ball,kitten.state=="spinFall",kitten.ContactWeight,
+                    f.toy==CursorToys.Default && !f.textPointer?19*scale:0);
+                kitten.x=foot.X-work.Left;
+                kitten.y=foot.Y-work.Top;
+            }
             double rise=Math.Max(0,kitten.pose.offset.y)*u;
             Footprint=Box(foot,76*u,98*u+rise,15*u);
             End(!circle && Blocked(foot,70*u,98*u+rise,12*u));
@@ -246,6 +324,7 @@ namespace Pocket
 
         public void Cast(Companions cast,Partner role,RectangleF work,float dpi,FrameInput f)
         {
+            f.unit=dpi*role.DollScale;
             Begin(role,work,dpi,ref f);
             if(f.reset)cast.Start(role,work,dpi,pointer,false);
             double u=cast.Unit;
@@ -262,7 +341,10 @@ namespace Pocket
                 else actors.Pin(target-new Vec(0,(Wardrobe.Height(role.ArtId)*.5)*u));
             }
             if(f.press!=0 || f.scroll!=0)cast.React(f.press,f.scroll,pointer);
-            cast.Advance(dt,pointer,target,smart || !protective,smart,!circle && !protective && (!quiet || pet));
+            if(classic)
+                cast.Advance(dt,pointer,Directional && !f.reduced?follow.TrackFigure(role,work,u,dt,f.reset):
+                    follow.FigureCenter(role,u),false,false,!protective && !f.reduced,true);
+            else cast.Advance(dt,pointer,target,smart || !protective,smart,!circle && !protective && (!quiet || pet));
             Footprint=role.Duo ? Box(cast.Duet.CatFoot,77*u,102*u,15*u) : RectangleF.Empty;
             bool risk=role.Duo && Blocked(cast.Duet.CatFoot,73*u,100*u,12*u);
             for(int i=0;i<actors.Count;i++)

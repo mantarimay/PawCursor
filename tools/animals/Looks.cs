@@ -68,6 +68,10 @@ internal struct PetLook : IEquatable<PetLook>
         }
     }
     internal static PetLook Original(int id){
+#if PAW_PACKS
+        var revised=PawCatalog.DefaultOverride(id);
+        if(revised.HasValue)return revised.Value;
+#endif
         var v=new PetLook();
         var a=AnimalBook.Get(id);
         if(a!=null){
@@ -120,6 +124,12 @@ internal static class Outfits
         return id<Cat.CoatCount?Array.IndexOf(AnimalBook.Patterns(id),print)>=0:id>=Figure && id<Figure+Shelf.Count && Array.IndexOf(Stickers,print)>=0;
     }
     internal static PetLook[] Saved=Originals();
+#if PAW_PACKS
+    // A saved edit remains explicit even if an update happens to ship the
+    // same colours. Dropping a patch must not silently drop that choice.
+    static bool[] customStock=new bool[Figure+Shelf.Count];
+    static PetLook[] previousDefaults=(PetLook[])Saved.Clone();
+#endif
     internal static PetLook[] Fitting;
     internal static string PathName;
     static PetLook[] Originals(){
@@ -130,28 +140,131 @@ internal static class Outfits
     internal static void Load(string folder){
         PathName=Path.Combine(folder,"outfits-v1.txt");
         Saved=Originals();Fitting=null;
+#if PAW_PACKS
+        Array.Clear(customStock,0,customStock.Length);
+        previousDefaults=(PetLook[])Saved.Clone();
+        LoadPacks(folder);
+#endif
         if(!File.Exists(PathName))return;
         try{
             foreach(string record in File.ReadAllLines(PathName)){
                 int k=record.IndexOf(' '),id;
                 PetLook item;
                 if(k<1 || !int.TryParse(record.Substring(0,k),out id) || id<0 || id>=Saved.Length)continue;
-                if(PetLook.Read(id,record.Substring(k+1),out item))Saved[id]=item;
+#if PAW_PACKS
+                if(id>=PawCatalog.BuiltInCount && id<Figure)continue;
+#endif
+                if(PetLook.Read(id,record.Substring(k+1),out item)){
+                    Saved[id]=item;
+#if PAW_PACKS
+                    customStock[id]=true;
+#endif
+                }
             }
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
+#if PAW_PACKS
+    // The key is the address on disk. The numeric slot is only valid until
+    // the next catalog swap. Keep rows for unavailable or incompatible packs.
+    static Dictionary<string,string> packRows=new Dictionary<string,string>(StringComparer.Ordinal);
+    static void LoadPacks(string folder){
+        packRows.Clear();
+        string file=Path.Combine(folder,"outfits-packs.txt");
+        if(!File.Exists(file))return;
+        try{
+            foreach(string row in File.ReadAllLines(file)){
+                int at=row.IndexOf(' ');
+                if(at>0 && at<row.Length-1)packRows[row.Substring(0,at)]=row.Substring(at+1);
+            }
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+        RestorePacks(Saved);
+    }
+    static void RestorePacks(PetLook[] target){
+        foreach(var row in packRows){
+            int id=PawCatalog.IdFor(row.Key);
+            PetLook look;
+            if(id>=PawCatalog.BuiltInCount && id<Cat.CoatCount && PetLook.Read(id,row.Value,out look))target[id]=look;
+        }
+    }
+    internal static void RefreshCatalog(int[] map){
+        // Start from the new defaults so a replaced pack can change its
+        // unedited appearance without changing an existing customization.
+        var next=Originals();
+        var defaults=(PetLook[])next.Clone();
+        for(int i=0;i<next.Length;i++){
+            if(i>=PawCatalog.BuiltInCount && i<Figure)continue;
+            if(customStock[i] || !Saved[i].Equals(previousDefaults[i]))next[i]=Saved[i];
+        }
+        previousDefaults=defaults;
+        RestorePacks(next);
+        Saved=next;
+    }
+    static Dictionary<string,string> EditedPacks(PetLook[] looks){
+        Dictionary<string,string> next=null;
+        for(int i=PawCatalog.BuiltInCount;i<Cat.CoatCount;i++){
+            if(looks[i].Equals(Saved[i]) && !ReferenceEquals(looks,Saved))continue;
+            string key=PawCatalog.KeyFor(i);
+            if(key==null)continue;
+            if(next==null)next=new Dictionary<string,string>(packRows,StringComparer.Ordinal);
+            if(looks[i].Equals(PetLook.Original(i)))next.Remove(key);
+            else next[key]=looks[i].Pack();
+        }
+        return next;
+    }
+    static void WritePacks(Dictionary<string,string> packs,string legacy){
+        string file=Path.Combine(Path.GetDirectoryName(PathName),"outfits-packs.txt");
+        var rows=new StringBuilder();
+        foreach(var row in packs)rows.AppendLine(row.Key+" "+row.Value);
+        string previous=legacy!=null && File.Exists(file)?File.ReadAllText(file):null;
+        Roster.AtomicWrite(file,rows.ToString());
+        if(legacy==null)return;
+        // A mixed edit is one Save command. Roll the pack file back if
+        // the legacy file was locked or replaced by a read-only file.
+        try{Roster.AtomicWrite(PathName,legacy);}
+        catch{
+            if(previous==null)File.Delete(file);
+            else Roster.AtomicWrite(file,previous);
+            throw;
+        }
+    }
+#endif
     internal static bool Save(PetLook[] looks){
+#if PAW_PACKS
+        var packs=EditedPacks(looks);
+        var keep=(bool[])customStock.Clone();
+        for(int i=0;i<looks.Length;i++){
+            if(i>=PawCatalog.BuiltInCount && i<Figure)continue;
+            if(!looks[i].Equals(Saved[i]))keep[i]=!looks[i].Equals(PetLook.Original(i));
+            else if(!looks[i].Equals(previousDefaults[i]))keep[i]=true;
+        }
+#endif
         if(PathName!=null){
             try{
                 Directory.CreateDirectory(Path.GetDirectoryName(PathName));
+#if PAW_PACKS
+                var legacy=new StringBuilder();
+                bool legacyChanged=false;
+                for(int i=0;i<looks.Length;i++){
+                    if(i>=PawCatalog.BuiltInCount && i<Figure)continue;
+                    if(!looks[i].Equals(Saved[i]))legacyChanged=true;
+                    if(keep[i])legacy.AppendLine(i+" "+looks[i].Pack());
+                }
+                if(packs==null)Roster.AtomicWrite(PathName,legacy.ToString());
+                else WritePacks(packs,legacyChanged?legacy.ToString():null);
+#else
                 var rows=new List<string>();
                 for(int i=0;i<looks.Length;i++)
                     if(!looks[i].Equals(PetLook.Original(i)))rows.Add(i+" "+looks[i].Pack());
                 string tmp=PathName+".tmp";
                 File.WriteAllLines(tmp,rows.ToArray(),new UTF8Encoding(false));
                 if(File.Exists(PathName))File.Replace(tmp,PathName,null);else File.Move(tmp,PathName);
+#endif
             }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
         }
+#if PAW_PACKS
+        if(packs!=null)packRows=packs;
+        customStock=keep;
+#endif
         Saved=(PetLook[])looks.Clone();
         return true;
     }
@@ -173,6 +286,9 @@ internal static partial class AnimalBook
     public const int Honey=14,Mist=15;
     public static int Rig(int id){return id==Honey||id==Mist?Cat.RedPanda:id;}
     static AnimalFamily[] families;
+#if PAW_PACKS
+    internal static void ResetGroups(){families=null;}
+#endif
     internal static AnimalFamily[] Groups {
         get{
             if(families==null){
@@ -183,9 +299,15 @@ internal static partial class AnimalBook
                 for(int i=0;i<Count;i++){
                     Creature a=Items[i];
                     bool bird=a.Gait==GaitType.Waddle;
-                    string key=bird?"birds":a.Group;
+                    string key=bird?"birds":a.Group,zh=bird?"鸟类":a.Zh,en=bird?"Birds":a.En;
+#if PAW_PACKS
+                    string code,customZh,customEn;
+                    if(PawCatalog.TryFamily(First+i,out code,out customZh,out customEn)){
+                        key=code;zh=customZh;en=customEn;
+                    }
+#endif
                     var f=list.Find(delegate(AnimalFamily x){return x.Code==key;});
-                    if(f==null){f=new AnimalFamily(key,bird?"鸟类":a.Zh,bird?"Birds":a.En,a.Designs);list.Add(f);}
+                    if(f==null){f=new AnimalFamily(key,zh,en,a.Designs);list.Add(f);}
                     f.Presets.Add(First+i);
                 }
                 // Let new visitors discover flight and the duck first.

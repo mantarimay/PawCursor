@@ -39,8 +39,12 @@ internal sealed partial class Effects : IDisposable
             if(synth>=0)players.Add(name,Foley.Synthesize(synth));
             else
             {
+#if PAW_SPLIT
+                using var stream=MediaStore.Open(name+".wav");
+#else
                 using var stream=typeof(Effects).Assembly.GetManifestResourceStream(name+".wav")
                     ?? throw new InvalidDataException(name);
+#endif
                 byte[] bytes=new byte[checked((int)stream.Length)];
                 stream.ReadExactly(bytes);
                 players.Add(name,bytes);

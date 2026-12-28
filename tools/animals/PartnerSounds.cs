@@ -8,6 +8,12 @@ using Pocket;
 sealed partial class Effects
 {
     int soundProfile=-1;
+#if PAW_PACKS
+    string voiceDigest;
+    internal void FlushPackAudio(){
+        ResetScene();soundProfile=-1;voiceDigest=null;
+    }
+#endif
     string familyVoice,performing="";
     double movedAt=-100,stepAt=-100;
     bool pendingStep;
@@ -26,20 +32,23 @@ sealed partial class Effects
         }
     }
     static byte[] Resource(string key,int volume){
+        byte[] pcm;
+#if PAW_SPLIT
+        pcm=MediaStore.Sound("pal-"+key+".wav");
+#else
         using(var input=typeof(Effects).Assembly.GetManifestResourceStream("pal-"+key+".wav")){
             if(input==null)throw new InvalidDataException("Missing sound "+key);
-            using(var reader=new BinaryReader(input)){
-                var pcm=reader.ReadBytes((int)input.Length);
-                if(pcm.Length<128||BitConverter.ToInt32(pcm,24)!=Hz||BitConverter.ToInt32(pcm,40)!=pcm.Length-44||
-                    BitConverter.ToInt16(pcm,22)!=1||BitConverter.ToInt16(pcm,34)!=16||BitConverter.ToInt16(pcm,20)!=1)
-                    throw new InvalidDataException("Invalid mono 24 kHz sound "+key);
-                for(int i=44;i<pcm.Length;i+=2){
-                    int x=BitConverter.ToInt16(pcm,i)*volume/100;
-                    pcm[i]=(byte)x;pcm[i+1]=(byte)(x>>8);
-                }
-                return pcm;
-            }
+            using(var reader=new BinaryReader(input))pcm=reader.ReadBytes((int)input.Length);
         }
+#endif
+        if(pcm.Length<128||BitConverter.ToInt32(pcm,24)!=Hz||BitConverter.ToInt32(pcm,40)!=pcm.Length-44||
+            BitConverter.ToInt16(pcm,22)!=1||BitConverter.ToInt16(pcm,34)!=16||BitConverter.ToInt16(pcm,20)!=1)
+            throw new InvalidDataException("Invalid mono 24 kHz sound "+key);
+        for(int i=44;i<pcm.Length;i+=2){
+            int x=BitConverter.ToInt16(pcm,i)*volume/100;
+            pcm[i]=(byte)x;pcm[i+1]=(byte)(x>>8);
+        }
+        return pcm;
     }
     struct Layer{
         public byte[] Data;
@@ -87,8 +96,15 @@ sealed partial class Effects
     void Mix(string key,params Layer[] rows){players["@"+key]=RenderLayers(rows);}
     void ChooseVoice(int family,int id){
         if(Volume==0)return;
-        int profile=family*192+id;
+        int profile=(family<<16)|id;
+#if PAW_PACKS
+        var item=family==0?PawCatalog.Get(id):null;
+        string digest=item==null?null:item.Digest;
+        if(soundProfile==profile&&voiceDigest==digest)return;
+        voiceDigest=digest;
+#else
         if(soundProfile==profile)return;
+#endif
         ResetScene();
         performing="";pendingStep=false;stepAt=movedAt=-100;AuditedClip=null;
         familyVoice=family==0?Voice(id):family==1?"bubu":family==2?"balls":"pair";
@@ -106,7 +122,12 @@ sealed partial class Effects
     void AnimalBank(int id){
         var spec=AnimalBook.Get(id);
         string name=familyVoice;
-        double shape=1+.009*((id*7)%17-8);
+        int voiceSeed=id;
+#if PAW_PACKS
+        var pack=PawCatalog.Get(id);
+        if(pack!=null)voiceSeed=pack.Seed;
+#endif
+        double shape=1+.009*((voiceSeed*7)%17-8);
         if(spec!=null&&spec.Ham!=null){
             if(spec.Ham.Line=="campbell")shape*=1.046;
             if(spec.Ham.Line=="chinese")shape*=.972;
@@ -120,8 +141,20 @@ sealed partial class Effects
         double gain=name=="bee"?.67:name=="snake"?.48:name=="chick"||name=="panda"?.63:milk?1.067:.94;
         string source=Recording(id);
         var texture=SurfaceSound.Of(source);
+        byte[] call;
+#if PAW_PACKS
+        if(pack!=null&&pack.Call!=null){
+            call=(byte[])pack.Call.Clone();
+            for(int j=44;j<call.Length;j+=2){
+                int sample=BitConverter.ToInt16(call,j)*Volume/100;
+                call[j]=(byte)sample;call[j+1]=(byte)(sample>>8);
+            }
+            texture=new SurfaceSound(217+voiceSeed,texture.Pitch/pack.Scale,texture.Decay*pack.Scale,
+                texture.Air,texture.Interval*pack.Scale);
+        }else
+#endif
+        call=cat?players[Cat.UsesChirp(id)?"chirp":"meow"]:Resource(source,Volume);
         double gap=texture.Interval;
-        byte[] call=cat?players[Cat.UsesChirp(id)?"chirp":"meow"]:Resource(source,Volume);
         byte[] brief=milk?Resource("hmm",Volume):call;
         byte[] laugh=milk?Resource("laugh",Volume):call;
         byte[] impact=cat?players["tap"]:texture.Make(0,Volume);
@@ -219,7 +252,7 @@ sealed partial class Effects
     }
     string ResolveClip(string name){
         if(soundProfile<0)return name;
-        if(soundProfile>=192)return "@"+name;
+        if(soundProfile>=65536)return "@"+name;
         switch(name){
             case "meow":return "@reply";
             case "chirp":return performing=="wake"?"@rise":"@reply";

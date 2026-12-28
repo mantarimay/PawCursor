@@ -34,7 +34,7 @@ internal sealed partial class Kitten
     }
 
     public void FollowFriend(double dt, Vec target, Vec foot, int side, bool holdPosition,
-                             double rise, double tick, Cue cue, bool asleep)
+                             double rise, double tick, Cue cue, bool asleep, bool locked=false)
     {
         dt = Math.Min(.06, dt);
         step += dt;
@@ -43,10 +43,11 @@ internal sealed partial class Kitten
         V ray = goal - here;
         double gap = ray.Length;
         bool crouched = action == "sit" || action == "sleep" || action == "lieDown";
-        bool needStep = !holdPosition && gap > (crouched ? 13 : 2.1);
+        attached=locked;
+        bool needStep = !holdPosition && gap > (locked?.01:crouched?13:2.1);
         if (needStep && crouched)
         {
-            Change("idle", .29);
+            Change(locked?"walk":"idle",locked?.058:.29);
             pairDelay = .21;
         }
         if (!needStep && path.speed < 4 && Math.Abs(Ease.Delta(side * .88 - path.yaw)) < .05) pairDelay = .075;
@@ -63,7 +64,8 @@ internal sealed partial class Kitten
         double ds = pairVelocity.Length * dt;
         if (ds > gap * .61) pairVelocity *= gap * .61 / ds;
         if (pairVelocity.Length > 0) path.center += pairVelocity * dt;
-        path.travel = (path.center - here) / dt;
+        if(locked){path.center=goal;pairDelay=0;}
+        path.travel = (path.center - here) / (locked?Math.Max(dt,gap/590):dt);
         double actualSpeed = path.travel.Length;
         bool strideNeeded = actualSpeed > 1;
         bool backing = path.travel.x * side < -1 && Math.Abs(path.travel.x) > .65 * actualSpeed && gap < 125;
@@ -196,6 +198,18 @@ internal sealed class Together
         scene.SetTarget(wanted*unit);
     }
 
+    // Translate the pair as one, preserving the current lane, jump phase
+    // and expression. Pin() resets both actors and is for one-time setup.
+    public void Attach(double dt,Vec center)
+    {
+        elapsed+=dt;cueTime+=dt;
+        double cx=Ease.Bound(center.X/unit-lane*Gap*.5,left+(lane<0?202:82),right-(lane>0?202:82));
+        double cy=Ease.Bound(center.Y/unit+44,top+138,bottom-23);
+        wanted=new Vec(cx+lane*Gap,cy-7);
+        scene.Actor(0).Pin(wanted*unit);
+        scene.SetTarget(wanted*unit);
+    }
+
     public void React(Cue reaction)
     {
         cue = reaction;
@@ -296,8 +310,15 @@ internal sealed class Together
     }
     int landCount;
     double passY;
-    public void Step(double dt)
+    public void Step(double dt,bool locked=false)
     {
+        if(locked)
+        {
+            Jumper lead=scene.Actor(0);
+            Cat.FollowFriend(dt,new Vec(wanted.X-lane*Gap,wanted.Y+7),wanted,lane,
+                false,lead.Rise,cueTime,cue,lead.Sleep>.65,true);
+            return;
+        }
         if(Tumble)
         {
             Cat.TumbleTogether(dt);

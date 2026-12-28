@@ -30,6 +30,8 @@ sealed partial class StudioWindow : Form
         public bool Legacy, HasKey=true, Saved=true, ArtReady=true, PrivacyReady=true;
         public bool HasPause=true, StudioKey=true, MiddleKey, Reduce, Fullscreen=true;
         public int PauseKey=1;
+        public int PointerPolicy;
+        public bool KeepClear=true;
         public bool FindSpace,Cooling,SampleFailed;
         public int Distance,SampleCount;
         public double SampleMs;
@@ -76,6 +78,9 @@ sealed partial class StudioWindow : Form
     static readonly int[] VolLevels = { 0, 15, 35, 65, 100 };
 
     readonly Timer stageTimer = new Timer();
+#if PAW_ANIMALS
+    readonly Timer galleryIdle=new Timer {Interval=1200};
+#endif
     readonly Stopwatch watch = Stopwatch.StartNew();
     readonly Companions cast = new Companions();
     readonly Random random = new Random();
@@ -119,6 +124,7 @@ sealed partial class StudioWindow : Form
     string queuedPreviewDemo = "";
     PointF stagePointer = new PointF(184,181);
     bool stageReset = true;
+    bool painting,paintAgain,releasePending;
     string currentActionLabel = "";
 
     public StudioWindow()
@@ -138,6 +144,9 @@ sealed partial class StudioWindow : Form
         cast.Sound+=delegate(Cue c){if(FigureSound!=null) FigureSound(c);};
         stageTimer.Interval = 16;
         stageTimer.Tick += OnStageTick;
+#if PAW_ANIMALS
+        galleryIdle.Tick+=TrimGallery;
+#endif
     }
 
     static bool DetectDarkTheme()
@@ -176,18 +185,88 @@ sealed partial class StudioWindow : Form
         ApplyDwmFrame();
     }
 
+#if PAW_ANIMALS
+    bool previewFigures;
+    internal event Action FiguresIdle;
+    // The shared Wardrobe already owns these bodies. Keep at most one set
+    // of the Studio's current role choices plus the live desktop selection.
+    // The idle callback recomputes the live role before evicting previews.
+    internal bool KeepPreviewFigures(Partner live)
+    {
+        if(painting){previewFigures=true;return true;}
+        if(!previewFigures)return false;
+        Wardrobe.Retain(live.Kind==Partner.Cat?-1:live.ArtId,drafts[Partner.Bubu].ArtId,
+            drafts[Partner.Balls].ArtId,drafts[Partner.Pair].ArtId);
+        return true;
+    }
+    void TrimGallery(object sender,EventArgs e)
+    {
+        if(painting)return;
+        galleryIdle.Stop();
+        if(!Visible && !Disposing && !IsDisposed)
+        {
+            ClearCatalogArt();
+            Shelf.Release();
+            ReleaseRenderer(ref previewCat,stageScratch,false);
+            if(previewFigures)
+            {
+                previewFigures=false;
+                if(FiguresIdle!=null)FiguresIdle();
+            }
+        }
+    }
+#endif
+    void RetireStudio(bool exiting)
+    {
+        if(painting){releasePending=true;return;}
+        pinAt=0;
+        stageReset=true;
+        zones.Clear();
+        focus=hoverIndex=pressedId=-1;
+        hoverTag=pressedTag="";
+#if PAW_ANIMALS
+        undoLooks.Clear();
+        redoLooks.Clear();
+        // Keep a single small gallery through a quick tray toggle. The
+        // one-shot timer runs on this same UI thread, never during drawing.
+        if(exiting)galleryIcons=null;
+        if(exiting || (detailView && !Selection.Duo) || art.Count>24)ClearLooks();
+        if(!exiting)galleryIdle.Start();
+#endif
+        ReleaseStudioArt(exiting);
+        if(exiting){centered.Dispose();start.Dispose();}
+    }
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        // Close, Esc, the tray shortcut and a direct Hide all leave the Form
+        // alive. Release its drawing resources before notifying the desktop.
+        if(!Visible && !Disposing && !IsDisposed)
+        {
+            if(Trying)EndTry();
+            stageTimer.Stop();
+            RetireStudio(false);
+        }
+#if PAW_ANIMALS
+        else if(Visible && !IsDisposed && !Disposing)galleryIdle.Stop();
+#endif
+        base.OnVisibleChanged(e);
+    }
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !IsDisposed)
         {
 #if PAW_ANIMALS
-            ClearLooks();
+            if(Trying && ReferenceEquals(Outfits.Fitting,looks))Outfits.Fitting=null;
 #endif
-            DisposeArt();
+            Trying=false;
             stageTimer.Stop();
+            RetireStudio(true);
+#if PAW_ANIMALS
+            galleryIdle.Tick-=TrimGallery;
+            galleryIdle.Dispose();
+#endif
+            stageTimer.Tick-=OnStageTick;
             stageTimer.Dispose();
-            if (previewCat != null) { previewCat.Dispose(); previewCat = null; }
-            if (customThumb != null) { customThumb.Dispose(); customThumb = null; }
         }
         base.Dispose(disposing);
     }
@@ -203,9 +282,10 @@ sealed partial class StudioWindow : Form
 
     public void SyncState(State s)
     {
+        if(IsDisposed || Disposing)return;
         current = s;
         words = new Words(s.Lang);
-        RefreshCustomThumb();
+        if(Visible)RefreshCustomThumb();
         if(!s.ArtReady && family!=0) SelectFamily(0);
         if(Trying && (s.Paused || s.Legacy || !s.ArtReady))EndTry();
         if (Visible) Invalidate();
@@ -213,13 +293,13 @@ sealed partial class StudioWindow : Form
 
     public void OpenNear(Point cursorScreen, Rectangle workArea, State s)
     {
+        if(IsDisposed || Disposing)return;
         BeginDraft(s);
         dark = DetectDarkTheme();
         dpi = Math.Min(Math.Max(1f,s.Dpi), Math.Min((workArea.Width-24)/LogicalW,(workArea.Height-24)/LogicalH));
         int w = (int)Math.Ceiling(LogicalW * dpi);
         int h = (int)Math.Ceiling(LogicalH * dpi);
         Size = new Size(w, h);
-        if (previewCat == null) previewCat = new Cat(3);
 
         int x = workArea.Left + (workArea.Width - w) / 2;
         int y = workArea.Top + (workArea.Height - h) / 2;
@@ -249,6 +329,7 @@ sealed partial class StudioWindow : Form
 
     public void HidePanel()
     {
+        if(IsDisposed || Disposing)return;
         if(Trying)EndTry();
         pinAt=0;
         stageTimer.Stop();
@@ -257,6 +338,9 @@ sealed partial class StudioWindow : Form
 
     void BeginDraft(State s)
     {
+#if PAW_ANIMALS
+        galleryIdle.Stop();
+#endif
         if(s.Book==null)
         {
             s.Book=new Roster();
@@ -298,7 +382,7 @@ sealed partial class StudioWindow : Form
     }
     void OnStageTick(object sender,EventArgs args)
     {
-        if(!Visible)return;
+        if(!Visible || painting || Disposing || IsDisposed)return;
         double time=watch.Elapsed.TotalSeconds;
         double dt=Math.Max(.004,Math.Min(.06,time-lastTick));
         lastTick=time;
@@ -367,6 +451,9 @@ sealed partial class StudioWindow : Form
                     StepPreview(dt);
                     return;
                 }
+#if PAW_ANIMALS
+                previewFigures=true;
+#endif
             }
             bool tumbling=cast.Duet.Tumble;
             cast.WatchCat(stagePlay,point,1,now,hand);
@@ -563,7 +650,7 @@ sealed partial class StudioWindow : Form
         base.OnMouseDown(e);
         focus=-1;
         FindZone(e.Location,out pressedTag,out pressedId);
-        if(places && pressedTag!="spot" && pressedTag!="place" && pressedTag!="pin")
+        if(places && pressedTag!="spot" && pressedTag!="place" && pressedTag!="pin" && pressedTag!="guardPage")
         {
             places=false;pinAt=0;
             pressedTag="";Invalidate();return;
@@ -592,11 +679,22 @@ sealed partial class StudioWindow : Form
     }
     void Dispatch(string tag,int idx)
     {
+#if PAW_PACKS
+        // A color dialog runs a nested message loop. Keep its target id
+        // stable until the command has either committed or been canceled.
+        if(activeTab==0 && (tag=="lookMore" || tag=="lookHex"))
+        {
+            choosingColour=true;
+            try{DressCommand(tag,idx);}finally{choosingColour=false;}
+            return;
+        }
+#endif
 #if PAW_ANIMALS
         if(activeTab==0 && DressCommand(tag,idx))return;
 #endif
         if(tag=="stage") return;
         if(tag=="audio"){activeTab=3;settingsTab=0;Invalidate();return;}
+        if(tag=="guardPage"){places=false;activeTab=settingsTab=3;focus=-1;Invalidate();return;}
         if(tag=="preferences"){settingsTab=idx;Invalidate();return;}
         if(tag=="try"){BeginTry();return;}
         if(tag=="back"){EndTry();return;}
@@ -607,7 +705,8 @@ sealed partial class StudioWindow : Form
             else Badge(current.Paused?words.Paused:Book.Muted?words.MutedAll:words.SilentGroup,1.7);
             return;
         }
-        if(tag=="distance" || tag=="findSpace" || tag=="reduce" || tag=="fullscreen" || tag=="pauseKey" || tag=="middleKey" || tag=="studioKey")
+        if(tag=="keepClear" || tag=="dragGuard" || tag=="overText" || tag=="markClick" ||
+            tag=="distance" || tag=="findSpace" || tag=="reduce" || tag=="fullscreen" || tag=="pauseKey" || tag=="middleKey" || tag=="studioKey")
         {if(ComfortChanged!=null)ComfortChanged(tag,idx);return;}
         if(tag=="apply"){Confirm();return;}
         if(tag=="previous"){if(PreviousRequested!=null)PreviousRequested();return;}
@@ -653,11 +752,7 @@ sealed partial class StudioWindow : Form
         if(tag=="bodyOutline")
         {
             Cat.BodyOutline=!Cat.BodyOutline;
-#if PAW_ANIMALS
-            ClearLooks();
-            foreach(Bitmap head in heads)if(head!=null)head.Dispose();
-            Array.Clear(heads,0,heads.Length);
-#endif
+            ClearCatalogArt();
             if(OutlineChanged!=null)OutlineChanged();
             Invalidate();
             return;
@@ -666,6 +761,14 @@ sealed partial class StudioWindow : Form
         if (tag == "lang") { if (LangPicked != null) LangPicked(idx); return; }
     }
     protected override void OnPaint(PaintEventArgs e)
+    {
+        if(!Visible || Disposing || IsDisposed)return;
+        if(painting){paintAgain=true;return;}
+        painting=true;
+        try{PaintPanel(e);}
+        finally{FinishPaint();}
+    }
+    void PaintPanel(PaintEventArgs e)
     {
         e.Graphics.ScaleTransform(dpi,dpi);
         if(Trying){PaintTry(e.Graphics);return;}
@@ -679,7 +782,21 @@ sealed partial class StudioWindow : Form
             PaintStage(e.Graphics,false);
             return;
         }
-        RenderTo(e.Graphics,dark,true);
+        RenderPanel(e.Graphics,dark,true);
+    }
+    void FinishPaint()
+    {
+        // An STA wait inside Parallel.For can pump another WM_PAINT. Never
+        // render into, or release, a scratch image while the outer draw owns it.
+        painting=false;
+        if(releasePending){
+            releasePending=false;
+            if(!Visible || Disposing || IsDisposed)RetireStudio(Disposing || IsDisposed);
+        }
+        if(paintAgain){
+            paintAgain=false;
+            if(Visible && !Disposing && !IsDisposed)Invalidate();
+        }
     }
     public Bitmap Snapshot(State s,int tab,bool darkMode)
     {

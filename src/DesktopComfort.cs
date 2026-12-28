@@ -37,6 +37,50 @@ partial class DesktopCat
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out Edges r);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window,System.Text.StringBuilder name,int capacity);
 
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window,uint flags);
+    [DllImport("user32.dll")] static extern bool GetWindowBand(IntPtr window,out uint band);
+    [DllImport("user32.dll",EntryPoint="LoadCursorW")] static extern IntPtr SystemShape(IntPtr instance,IntPtr name);
+    bool bandSupported=true, covered;
+    double nextSurfaceCheck;
+    Point checkedAt;
+    IntPtr checkedRoot;
+    // Only inspect the system cursor identifier and the window under the tip.
+    // Don't ask other processes for their text, images or accessibility tree.
+    bool ReservedSurface(Point p,double now)
+    {
+        if(now<nextSurfaceCheck && p==checkedAt)return covered;
+        checkedAt=p;
+        IntPtr window=WindowFromPoint(p);
+        IntPtr root=window==IntPtr.Zero?IntPtr.Zero:GetAncestor(window,2);
+        if(root==checkedRoot && now<nextSurfaceCheck)return covered;
+        checkedRoot=root;
+        nextSurfaceCheck=now+.12;
+        if(root==IntPtr.Zero)return covered=true;
+        // An overlay reported during a click-through hit test must never
+        // hide itself and then come back in a loop.
+        if(root==Handle || (overlay!=null && overlay.IsHandleCreated && root==overlay.Handle))return covered=false;
+        if(bandSupported)
+        {
+            try
+            {
+                uint zone;
+                if(GetWindowBand(root,out zone))return covered=zone>1;
+            }
+            catch(EntryPointNotFoundException){bandSupported=false;}
+        }
+        return covered=false;
+    }
+    static bool OrdinaryCursor(IntPtr value)
+    {
+        if(value==IntPtr.Zero)return false;
+        // A WinForms hand can have a different handle from the system hand.
+        return value==Cursors.Arrow.Handle || value==Cursors.Default.Handle ||
+            value==Cursors.Hand.Handle || value==Cursors.WaitCursor.Handle ||
+            value==Cursors.AppStarting.Handle || value==SystemShape(IntPtr.Zero,new IntPtr(32649)) ||
+            value==SystemShape(IntPtr.Zero,new IntPtr(32512));
+    }
+
     bool RefreshWorkArea(Partner role,Point pointer)
     {
         Point reference=role.Fixed?role.Pin:pointer;
@@ -150,6 +194,10 @@ partial class DesktopCat
         if(option=="middleKey")middleShortcut=!middleShortcut;
         if(option=="reduce")reducedMotion=!reducedMotion;
         if(option=="distance" && id>=0 && id<3)guide.Distance=id;
+        if(option=="keepClear")guide.KeepClear=!guide.KeepClear;
+        if(option=="dragGuard")guide.Policy^=Pocket.ClassicFollow.AllowDrag;
+        if(option=="markClick")guide.Policy^=Pocket.ClassicFollow.NoMark;
+        if(option=="overText" && id>=0 && id<3)guide.Policy=(guide.Policy&~6)|(id<<1);
         if(option=="findSpace"){findSpace=!findSpace;probe.Stop();inspectAt=0;}
         if(option=="fullscreen"){hideFullscreen=!hideFullscreen;checkScreenAt=0;}
         if(keys)RegisterShortcut();

@@ -11,7 +11,11 @@ sealed partial class StudioWindow
 {
     Color paper,panel,muted,line,peach,accent,accentInk,ink,soft,green,warning;
     readonly Dictionary<int,Font> fonts=new Dictionary<int,Font>();
+#if PAW_PACKS
+    readonly Bitmap[] heads=new Bitmap[Outfits.Figure];
+#else
     readonly Bitmap[] heads=new Bitmap[Cat.CoatCount];
+#endif
     readonly StringFormat centered=new StringFormat(StringFormatFlags.NoWrap) { Alignment=StringAlignment.Center, LineAlignment=StringAlignment.Center, Trimming=StringTrimming.EllipsisCharacter };
     readonly StringFormat start=new StringFormat(StringFormatFlags.NoWrap) { Alignment=StringAlignment.Near, LineAlignment=StringAlignment.Center, Trimming=StringTrimming.EllipsisCharacter };
     bool recording;
@@ -59,24 +63,93 @@ sealed partial class StudioWindow
         }
         using(var brush=new SolidBrush(color))g.DrawString(str,f,brush,r,left?start:centered);
     }
-    void DisposeArt()
+#if PAW_ANIMALS
+    PetLook[] headLooks;
+#endif
+    void ClearHeads()
     {
         foreach(var b in heads)if(b!=null)b.Dispose();
         Array.Clear(heads,0,heads.Length);
+#if PAW_ANIMALS
+        headLooks=null;
+#endif
+    }
+    void ClearCatalogArt()
+    {
+        ClearHeads();
+#if PAW_ANIMALS
+        ClearLooks();
+#endif
+    }
+    // These renderers only call Draw, never the desktop worker path. Give
+    // native images back on hide. Reuse managed scratch arrays if they are
+    // still around on reopen, without keeping them alive through a GC.
+    readonly WeakReference<Cat> stageScratch=new WeakReference<Cat>(null);
+#if PAW_ANIMALS
+    readonly WeakReference<Cat> galleryScratch=new WeakReference<Cat>(null);
+#endif
+    static Cat Renderer(WeakReference<Cat> scratch,int density)
+    {
+        Cat cat;
+        return scratch.TryGetTarget(out cat)?cat:new Cat(density);
+    }
+    static void ReleaseRenderer(ref Cat cat,WeakReference<Cat> scratch,bool exiting)
+    {
+        if(cat==null)return;
+        if(exiting)cat.Dispose();
+        else{cat.ReleasePicture();scratch.SetTarget(cat);}
+        cat=null;
+    }
+    void ReleaseStudioArt(bool exiting)
+    {
+#if PAW_ANIMALS
+        if(exiting || !Selection.Duo)ClearHeads();
+        ReleaseRenderer(ref portraitRenderer,galleryScratch,exiting);
+        // On rapid switches between the figures and the pair, keep the
+        // single managed stage buffer until the gallery's idle timer fires.
+        // The native surface and brush are always released at once.
+        if(!exiting && previewFigures && previewCat!=null)previewCat.ReleasePicture();
+        else ReleaseRenderer(ref previewCat,stageScratch,exiting);
+#else
+        ClearHeads();
+        ReleaseRenderer(ref previewCat,stageScratch,exiting);
+#endif
+        if(customThumb!=null){customThumb.Dispose();customThumb=null;}
+        customThumbPath="";
         foreach(Bitmap b in wordmarks)if(b!=null)b.Dispose();
         Array.Clear(wordmarks,0,wordmarks.Length);
         foreach(var f in fonts.Values)f.Dispose();
         fonts.Clear();
-        centered.Dispose(); start.Dispose();
+        // Avoid decoding the entire atlas again on rapid reopens of Pair.
+#if PAW_ANIMALS
+        if(exiting)Shelf.Release();
+#else
+        Shelf.Release();
+#endif
     }
     void Portrait(Graphics g,int coat,RectangleF box)
     {
 #if PAW_ANIMALS
-        if((!Cat.BodyOutline||coat>Cat.Cameo) && heads[coat]==null)heads[coat]=AnimalBook.Portrait(coat);
+        if(!ReferenceEquals(headLooks,Outfits.Saved)){ClearHeads();headLooks=Outfits.Saved;}
+        if((!Cat.BodyOutline||coat>Cat.Cameo) && heads[coat]==null)heads[coat]=RenderPortrait(coat,Outfits.Saved[coat],-.58);
 #endif
         if(heads[coat]==null)
         {
+#if PAW_SPLIT
+            System.IO.Stream portrait;
+            try { portrait=MediaStore.Open("cat"+coat+".png"); }
+            catch(System.IO.InvalidDataException)
+            {
+#if PAW_ANIMALS
+                heads[coat]=RenderPortrait(coat,Outfits.Saved[coat],-.58);
+                g.DrawImage(heads[coat],box);
+#endif
+                return;
+            }
+            using(var stream=portrait)
+#else
             using(var stream=typeof(StudioWindow).Assembly.GetManifestResourceStream("cat"+coat+".png"))
+#endif
             using(var src=new Bitmap(stream))
                 heads[coat]=src.Clone(new Rectangle(0,0,src.Width,src.Height),PixelFormat.Format32bppPArgb);
         }
@@ -216,9 +289,9 @@ sealed partial class StudioWindow
     }
     void PaintActors(Graphics g)
     {
-        if(previewCat==null)previewCat=new Cat(3);
+        if(previewCat==null && (family==Partner.Cat || Selection.Duo))previewCat=Renderer(stageScratch,3);
 #if PAW_ANIMALS
-        previewCat.Preview=family==0&&looks!=null?(PetLook?)looks[Selection.Id]:null;
+        if(previewCat!=null)previewCat.Preview=family==0&&looks!=null?(PetLook?)looks[Selection.Id]:null;
 #endif
         if(family==0)
         {
@@ -364,6 +437,14 @@ sealed partial class StudioWindow
         Write(g,note,R(24,604,LeftW,31),12,!current.Saved || !current.ArtReady?warning:muted);
     }
     public void RenderTo(Graphics g,bool darkMode,bool recordZones)
+    {
+        if(Disposing || IsDisposed)return;
+        if(painting){paintAgain=true;return;}
+        painting=true;
+        try{RenderPanel(g,darkMode,recordZones);}
+        finally{FinishPaint();}
+    }
+    void RenderPanel(Graphics g,bool darkMode,bool recordZones)
     {
         recording=recordZones;
         if(recording)zones.Clear();

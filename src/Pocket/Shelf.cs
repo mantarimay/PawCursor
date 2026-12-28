@@ -3,6 +3,10 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Reflection;
+#if PAW_SPLIT
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+#endif
 
 namespace Pocket
 {
@@ -37,23 +41,129 @@ namespace Pocket
         };
         static Bitmap atlas;
         public static Color Tone(int id) { return PenKit.C(tints[id]); }
-        static void Ensure()
+#if PAW_SPLIT
+        // Pair mode needs only the top-left cell. Include a small border so
+        // the original downsampling kernel can read its neighbouring pixels.
+        const int CornerSide=352;
+        static Bitmap corner;
+        static byte[] packedCorner;
+
+        // Save the exact premultiplied bytes. A PNG round trip would introduce
+        // an extra unpremultiply/round step at translucent edges.
+        static void Transfer(Bitmap image,Stream data,bool save)
         {
-            if(atlas!=null) return;
+            var bounds=new Rectangle(0,0,CornerSide,CornerSide);
+            var pixels=image.LockBits(bounds,save?ImageLockMode.ReadOnly:ImageLockMode.WriteOnly,
+                                      PixelFormat.Format32bppPArgb);
+            try
+            {
+                int stride=CornerSide*4;
+                if(pixels.Stride!=stride)throw new InvalidDataException("Shelf.png tile stride");
+                byte[] buffer=new byte[16384];
+                for(int pos=0;pos<stride*CornerSide;)
+                {
+                    int n=Math.Min(buffer.Length,stride*CornerSide-pos);
+                    var address=IntPtr.Add(pixels.Scan0,pos);
+                    if(save)
+                    {
+                        Marshal.Copy(address,buffer,0,n);
+                        data.Write(buffer,0,n);
+                    }
+                    else
+                    {
+                        n=data.Read(buffer,0,n);
+                        if(n<=0)throw new InvalidDataException("Shelf.png tile data");
+                        Marshal.Copy(buffer,0,address,n);
+                    }
+                    pos+=n;
+                }
+            }
+            finally { image.UnlockBits(pixels); }
+        }
+        static Bitmap Corner(Bitmap source)
+        {
+            var image=source==null?new Bitmap(CornerSide,CornerSide,PixelFormat.Format32bppPArgb):
+                source.Clone(new Rectangle(0,0,CornerSide,CornerSide),PixelFormat.Format32bppPArgb);
+            try
+            {
+                if(source!=null)
+                {
+                    using(var output=new MemoryStream())
+                    {
+                        using(var zip=new DeflateStream(output,CompressionMode.Compress,true))
+                            Transfer(image,zip,true);
+                        packedCorner=output.ToArray();
+                    }
+                }
+                else
+                {
+                    using(var input=new MemoryStream(packedCorner,false))
+                    using(var zip=new DeflateStream(input,CompressionMode.Decompress))
+                        Transfer(image,zip,false);
+                }
+                return image;
+            }
+            catch { image.Dispose(); throw; }
+        }
+#endif
+        static Bitmap Ensure(bool pair)
+        {
+            if(atlas!=null)return atlas;
+#if PAW_SPLIT
+            if(pair)
+            {
+                if(corner!=null)return corner;
+                if(packedCorner!=null)
+                {
+                    MediaStore.Verify("Shelf.png");
+                    return corner=Corner(null);
+                }
+            }
+            using(var stream=MediaStore.Open("Shelf.png"))
+#else
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Shelf.png"))
+#endif
             {
                 if(stream==null) throw new InvalidDataException("Missing Shelf.png");
                 using(var png=new Bitmap(stream))
                 {
                     if(png.Width!=1440 || png.Height!=2304) throw new InvalidDataException("Shelf.png layout");
-                    atlas=png.Clone(new Rectangle(0,0,png.Width,png.Height),PixelFormat.Format32bppPArgb);
+#if PAW_SPLIT
+                    if(pair)return corner=Corner(png);
+#endif
+                    return atlas=png.Clone(new Rectangle(0,0,png.Width,png.Height),PixelFormat.Format32bppPArgb);
                 }
             }
         }
-        public static void Release() { if(atlas!=null) atlas.Dispose(); atlas=null; }
+        // Validation may run without a picker. Keep an existing picker atlas
+        // alive but never turn a one-off probe into a persistent 1440x2304 cache.
+        public static void Validate(Graphics g,int id)
+        {
+            bool temporary=atlas==null;
+#if PAW_SPLIT
+            bool hadCorner=corner!=null;
+#endif
+            try { Paint(g,id,12,12,16); }
+            finally
+            {
+                if(temporary)Drop(ref atlas);
+#if PAW_SPLIT
+                if(!hadCorner)Drop(ref corner);
+#endif
+            }
+        }
+        static void Drop(ref Bitmap image) { if(image!=null)image.Dispose(); image=null; }
+        public static void Release()
+        {
+            Drop(ref atlas);
+#if PAW_SPLIT
+            // No decoded bitmap, stream or full-size buffer survives release.
+            Drop(ref corner);
+#endif
+        }
         public static void PaintExpression(Graphics g,int plate,double x,double y)
         {
-            Ensure();
+            Ensure(false);
             // Crop just the printed face, without another body or a selection checkmark.
             const float size=24;
             var target=new RectangleF((float)x-size/2,(float)y-size/2,size,size);
@@ -73,15 +183,15 @@ namespace Pocket
         {
             if(id<0 || id>=Count) throw new ArgumentOutOfRangeException("id");
             if(scale<=0) return;
-            Ensure();
             if(id==AllFive)
             {
                 for(int i=0;i<5;i++)
                     Paint(g,25+i,x+(i-2)*scale*.722,y-(i-2)*(i-2)*scale*.035,scale);
                 return;
             }
+            var sheet=Ensure(id==Classic && scale>=16);
             RectangleF dest = new RectangleF((float)(x-scale*.5),(float)(y-scale*.5),(float)scale,(float)scale);
-            g.DrawImage(atlas,dest,new RectangleF(id%5*288,id/5*288,288,288),GraphicsUnit.Pixel);
+            g.DrawImage(sheet,dest,new RectangleF(id%5*288,id/5*288,288,288),GraphicsUnit.Pixel);
         }
     }
 }

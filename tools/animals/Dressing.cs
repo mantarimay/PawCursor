@@ -28,7 +28,7 @@ sealed partial class StudioWindow
     int lookTab,colorPart=0,wearPart=6;
     PetLook[] looks;
     int[] lastIds;
-    readonly Dictionary<string,Bitmap> art=new Dictionary<string,Bitmap>();
+    readonly Dictionary<PortraitKey,Bitmap> art=new Dictionary<PortraitKey,Bitmap>();
     readonly Dictionary<int,Stack<PetLook>> undoLooks=new Dictionary<int,Stack<PetLook>>(),redoLooks=new Dictionary<int,Stack<PetLook>>();
     AnimalFamily Group { get{return AnimalBook.For(drafts[0].Id);} }
     int LookId{get{return family==0?Selection.Id:Outfits.Figure+Shelf.Character(Selection.Id);}}
@@ -37,9 +37,13 @@ sealed partial class StudioWindow
         art.Clear();
     }
     void StartDress(){
-        looks=(PetLook[])Outfits.Saved.Clone();
+        if(looks==null || looks.Length!=Outfits.Saved.Length || ReferenceEquals(looks,Outfits.Saved))
+            looks=new PetLook[Outfits.Saved.Length];
+        Array.Copy(Outfits.Saved,looks,looks.Length);
+#if PAW_PACKS
+        dressBaseline=Outfits.Saved;
+#endif
         undoLooks.Clear();redoLooks.Clear();
-        ClearLooks();
         if(lastIds==null){
             lastIds=new int[AnimalBook.Groups.Length];
             for(int i=0;i<lastIds.Length;i++)lastIds[i]=AnimalBook.Groups[i].Presets[0];
@@ -76,7 +80,12 @@ sealed partial class StudioWindow
         return false;
     }
     bool SaveDress(){
-        if(Outfits.Save(looks))return true;
+        if(Outfits.Save(looks)){
+#if PAW_PACKS
+            dressBaseline=Outfits.Saved;
+#endif
+            return true;
+        }
         current.Saved=false;
         MessageBox.Show(this,T("搭配保存失败，当前编辑仍保留。请检查本地目录的写入权限。","Unable to save the looks. Your drafts are still here."),"PawCursor",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         Invalidate();
@@ -108,7 +117,11 @@ sealed partial class StudioWindow
     }
     void CyclePreset(int delta){
         if(family==3)return;
+#if PAW_PACKS
+        var sets=family==0?PresetLine:VisiblePresets;
+#else
         var sets=VisiblePresets;
+#endif
         int n=sets.Count;
         int i=(sets.IndexOf(Selection.Id)+delta+n*6)%n;
         ChooseId(sets[i]);focus=-1;
@@ -166,7 +179,11 @@ sealed partial class StudioWindow
             case "lookUndo":Rewind(true);break;
             case "lookRedo":Rewind(false);break;
             case "lookRandom":
+#if PAW_PACKS
+                var group=family==0?PresetLine:VisiblePresets;
+#else
                 var group=VisiblePresets;
+#endif
                 if(group.Count>1)CyclePreset(random.Next(1,group.Count));
                 break;
             default:return false;

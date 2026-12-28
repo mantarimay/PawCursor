@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "key": "paw.fennec-dune",
+  "revision": 2,
+  "template": 16,
+  "name": {
+    "zh": "耳廓狐·暮沙",
+    "en": "Dusk fennec"
+  },
+  "scale": 0.92,
+  "body": {
+    "length": 44,
+    "fluff": 9.5,
+    "bands": 0,
+    "ear": 32,
+    "spread": 0.42,
+    "step": 31,
+    "dash": 83,
+    "drop": 2.2,
+    "cheek": 3.05,
+    "wag": 0.62,
+    "eye": 5.9,
+    "socks": 7,
+    "bounce": 1.8,
+    "nose": 4.85
+  },
+  "palette": {
+    "coat": "#ca7b4f",
+    "cream": "#ffedca",
+    "ink": "#35222a",
+    "detail": "#582d2a",
+    "inner": "#ea9a88",
+    "iris": "#196b6a",
+    "accent": "#3b9189",
+    "edge": "#773e2c",
+    "sole": "#904022"
+  },
+  "marks": [
+    [
+      9.3,
+      7.9,
+      2.1,
+      1.18,
+      -0.3,
+      "cream"
+    ]
+  ],
+  "hat": "none",
+  "collar": "scarf",
+  "print": "natural",
+  "family": {
+    "key": "paw.fennec",
+    "zh": "耳廓狐",
+    "en": "Fennec"
+  }
+}

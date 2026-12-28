@@ -13,7 +13,8 @@ sealed class Locale
     public string Pause, Resume, Quit, Mute, Timeout, RunningNote, PausedNote;
     public string[] Coats, Cursors, Sizes, StudioActions, QuickChips;
 #if PAW_ANIMALS
-    static Locale(){for(int i=0;i<All.Length;i++)AnimalBook.Extend(All[i],i);}
+    static Locale(){RefreshCompanions();}
+    internal static void RefreshCompanions(){for(int i=0;i<All.Length;i++)AnimalBook.Extend(All[i],i);}
 #endif
 
     static readonly Locale[] All =

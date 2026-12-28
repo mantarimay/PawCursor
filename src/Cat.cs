@@ -361,6 +361,10 @@ internal sealed partial class Cat : IDisposable
         Clear();
         Solve();
         Palette();
+#if PAW_RUST
+        if(RasterNative.Active!=null)BuildNative();
+        else
+#endif
         Build();
         Shadow(g);
         Paint(g);

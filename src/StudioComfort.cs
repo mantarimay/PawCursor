@@ -60,7 +60,7 @@ sealed partial class StudioWindow
     {
         if(i<0 || i>=zones.Count)return false;
         var z=zones[i];
-        if(places)return z.Tag=="spot" || z.Tag=="pin" || z.Tag=="place";
+        if(places)return z.Tag=="guardPage" || z.Tag=="spot" || z.Tag=="pin" || z.Tag=="place";
         return !String.IsNullOrEmpty(z.Label) && z.Tag!="none" && z.Tag!="stage";
     }
     void FocusNext(int delta)
@@ -148,7 +148,8 @@ sealed partial class StudioWindow
                 switch(zone.Tag)
                 {
                     case "tab": case "family": case "preferences":return AccessibleRole.PageTab;
-                    case "vol":case "lang":case "role":case "spot":case "size":case "pauseKey":case "cursor":return AccessibleRole.RadioButton;
+                    case "overText":case "vol":case "lang":case "role":case "spot":case "size":case "pauseKey":case "cursor":return AccessibleRole.RadioButton;
+                    case "keepClear":case "dragGuard":case "markClick":case "findSpace":
                     case "fullscreen":case "reduce":case "middleKey":case "studioKey":case "captureHide":case "bodyOutline":
                     case "yarn":case "laserTrail":case "toyReaction":return AccessibleRole.CheckButton;
                     default:return AccessibleRole.PushButton;

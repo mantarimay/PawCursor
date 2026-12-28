@@ -1,0 +1,6 @@
+// Public verification key for the companion bundles. Signing material stays off-repository.
+internal static class CompanionTrust
+{
+    internal const string Modulus="vhN5HOv5zNgclFWEQicQR6tT4dAK9q9eZOrTinlUxRBCxNcS3EX7D9l9Ziih7uPEYbDJgYy8ZR/IncGk9m1cJM4WCaowd3v/X9zd6cYFybsAqVYLlLccWR/fgxu+1a1Jw6Ml+lYw2gTSPy9sK2LDaMMH6W/0Azmhpmffwn8KTB4q4rm4uP9EWIOE17fKhgSFIYT+icOXOWGCTTRfCPCY1ZrUkA7655opWkpgz49oLVP2tXxr2Sznu5i6crS86NJ54ddNy7mGtyCpwGxoNmc7I4amwf9+yD/6V41LTTqPdTVOnMmyzC3RDQxe3lZwTVkS5NVjv5opH4UqMoRb6ygJmayDpXctVDBWOdbj1Cx2KH4asOGPjDTP5GdkUBZ1C9ox5ii/Kq0Kk3I7vY5y6wqSYQXBSRX9uSOfv5r9+MqCPg08VjFzivG9iZ4FO4QaodJqbzfcMp1i5e0yU+0yKuaOJP9rzv9m5mMstXuWJCUnLSZfwY/4k9zSkHSIwW9t5B3h";
+    internal const string Exponent="AQAB";
+}

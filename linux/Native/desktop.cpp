@@ -144,6 +144,9 @@ void Desktop::accessory(Point p,int id) {
 void Desktop::paint_toy(cairo_t* cr,Point origin) {
     if(!toy)return;
     cairo_save(cr);
+    // Fade the trail and its toy together with the companion, without an
+    // extra surface or composite on ordinary fully visible frames.
+    if(a.picture.alpha<1)cairo_push_group(cr);
     cairo_translate(cr,-origin.x,-origin.y);
     if(toy==1) {
         cairo_set_line_cap(cr,CAIRO_LINE_CAP_ROUND);
@@ -157,6 +160,10 @@ void Desktop::paint_toy(cairo_t* cr,Point origin) {
         }
     }
     image(cr,a.res.toys[toy],toy_pos.x,toy_pos.y,toy==1?19:36);
+    if(a.picture.alpha<1) {
+        cairo_pop_group_to_source(cr);
+        cairo_paint_with_alpha(cr,a.picture.alpha);
+    }
     cairo_restore(cr);
 }
 void Desktop::paint(cairo_t* cr,int part) {

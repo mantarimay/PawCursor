@@ -14,6 +14,7 @@ partial class DesktopCat
     readonly Overlay overlay = new Overlay();
     readonly ContextMenuStrip trayMenu = new ContextMenuStrip();
     readonly string[] predecessors={
+        @"Local\PawCursor.RuntimeLab.Exit",
 #if PAW_ANIMAL_LAB
         @"Local\PawCursor.Fusion.Exit", @"Local\PawCursor.RedPanda.Exit",
 #elif PAWCURSOR_PREVIEW
@@ -41,12 +42,16 @@ partial class DesktopCat
     }
     static bool IsEmbedded(string file,string digest)
     {
+#if PAW_SPLIT
+        return MediaStore.CheckArtwork(file,digest);
+#else
         using(var source=typeof(DesktopCat).Assembly.GetManifestResourceStream(file))
         {
             if(source==null)return false;
             using(var hash=System.Security.Cryptography.SHA256.Create())
                 return BitConverter.ToString(hash.ComputeHash(source)).Replace("-","")==digest;
         }
+#endif
     }
     internal static bool HasArtwork()
     {
@@ -101,7 +106,7 @@ partial class DesktopCat
                 probe.Start(role,new RectangleF(0,0,365,262),1,p,true);
                 probe.Step(.016,p,false);
                 probe.Draw(g,cat);
-                Shelf.Paint(g,role.ArtId,12,12,16);
+                Shelf.Validate(g,role.ArtId);
             }
             return true;
         }
@@ -175,10 +180,39 @@ partial class DesktopCat
         effects.ResetScene();
         FlushInput();
     }
+    void RetainActiveArt()
+    {
+        // The Studio can reuse the current role choices during a quick
+        // reopen. Its idle timer calls us again after that short interval.
+        if(shuttingDown || IsDisposed || studio.Visible)return;
+        Partner live=roster.Current;
+#if PAW_ANIMALS
+        if(!studio.KeepPreviewFigures(live))
+#endif
+        {
+            if(live.Kind==Partner.Cat)Wardrobe.Retain();
+            else Wardrobe.Retain(live.ArtId);
+        }
+        if(live.Kind==Partner.Cat)
+        {
+            if(!overlay.Visible)overlay.DropIdleBuffer();
+        }
+        else
+        {
+            if(!live.Duo && !Visible && side>0)
+            {
+                EndRenderer();
+                Release();
+                side=0;dibPixels=IntPtr.Zero;
+            }
+        }
+    }
     void Rearm()
     {
-        if(test || shuttingDown || IsDisposed)return;
+        if(shuttingDown || IsDisposed)return;
+        if(test){RetainActiveArt();return;}
         Withdraw();
+        RetainActiveArt();
         checkScreenAt=0;
         ApplyCursorToy();
         UseSound(studio.Visible?studio.Selection.Kind:roster.Active);
@@ -234,10 +268,16 @@ partial class DesktopCat
             trayMenu.Items.Add(paused?words.Resume:words.Pause,null,delegate{TogglePause();});
             trayMenu.Items.Add(roster.Muted?words.SoundOn:words.MuteAll,null,delegate{ToggleMute();});
             trayMenu.Items.Add(new ToolStripSeparator());
+#if PAW_PACKS
+            AddContentMenu(words);
+#endif
             trayMenu.Items.Add(Locale.Get(lang).Quit,null,delegate{Close();});
         };
         trayMenu.Closed+=delegate {menuOpen=false;if(!shuttingDown)FlushInput();};
         studio.VisibleChanged+=delegate { if(started)Rearm(); };
+#if PAW_ANIMALS
+        studio.FiguresIdle+=RetainActiveArt;
+#endif
         studio.Chosen+=SelectRole;
         studio.ComfortChanged+=SetComfort;
         studio.TryChanged+=Rearm;
@@ -286,10 +326,10 @@ partial class DesktopCat
         bool reset=RefreshWorkArea(role,input.pointer);
         var sample=new FrameInput{
             x=input.pointer.X,y=input.pointer.Y,time=input.time,dt=input.dt,reset=reset,
-            press=studio.Visible?0:input.raw,scroll=studio.Visible?0:input.scroll,
-            dragging=input.dragging,precision=input.precision,menu=input.menu,
-            leftHeld=!studio.Visible && input.leftHeld,
-            noPointer=!visible,reduced=reducedMotion,caret=caret
+            press=PanelOpen?0:input.raw,scroll=PanelOpen?0:input.scroll,
+            dragging=input.dragging,precision=input.precision,textPointer=input.textPointer,menu=input.menu,
+            leftHeld=!PanelOpen && input.leftHeld,busy=input.busy,
+            noPointer=!visible,reduced=reducedMotion,caret=caret,obscured=input.obscured
         };
         ObserveBackground(input,role,reset);
         guide.Cast(companions,role,pocketArea,dpi,sample);
@@ -308,7 +348,7 @@ partial class DesktopCat
             if(!Visible)Show();
         }
         else if(Visible)Hide();
-        overlay.PlaceScene(companions.Actors,alpha);
+        overlay.PlaceScene(companions.Actors,alpha,guide);
         if(input.time>raise)
         {
             if(role.Duo)SetWindowPos(Handle,new IntPtr(-1),0,0,0,0,0x13);

@@ -5,15 +5,15 @@
   <img src="assets/brand/pawcursor-horizontal.png" width="272" alt="PawCursor"/>
 </picture>
 
-**PawCursor 2.3.0 · 離線桌面寵物**
+**PawCursor · 桌面小夥伴**
 
 讓三花追著游標跑，幫赤狐戴頂貝雷帽，或是在螢幕一角養隻捧著零食的倉鼠。
 
 [简体中文](README.md) · **繁體中文** · [English](README.en.md)
 
-**[Windows 下載](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/PawCursor-win-x64.zip) · [macOS DMG](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/PawCursor-2.3.0-macOS-Universal.dmg) · [Mac 安裝說明](macos/README.md) · [Linux 下載與說明](linux/README.md)**
+**[Windows 2.4.1 安裝程式](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Windows-x64.msi) · [免安裝 ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-win-x64.zip) · [macOS 2.4.1 DMG](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-macOS-Universal.dmg) · [Mac 安裝說明](macos/README.md) · [Linux 2.4.1 下載與說明](linux/README.md)**
 
-[下載與版本](https://github.com/miniongk/PawCursor/releases) · [Gitee 下載](https://gitee.com/miniongk/PawCursor/releases/tag/v2.3.0) · [看看控制台](docs/studio-friends-hant.png) · [回報問題與許願](https://github.com/miniongk/PawCursor/issues)
+[下載與版本](https://github.com/miniongk/PawCursor/releases) · [Gitee 下載](https://gitee.com/miniongk/PawCursor/releases/tag/v2.4.1) · [看看控制台](docs/studio-friends-hant.png) · [回報問題與許願](https://github.com/miniongk/PawCursor/issues)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 <div align="center">
 
-<img src="docs/desktop-tour-hant.gif" width="1240" alt="PawCursor 2.3 智慧陪伴。拖曳選取文字時三花坐著等，放開滑鼠才跟上。向下捲動筆記，游標停在原地，三花走到內文下方的空白處。"/>
+<img src="docs/desktop-tour-hant.gif" width="1240" alt="PawCursor 智慧陪伴。拖曳選取文字時三花坐著等，放開滑鼠才跟上。向下捲動筆記，游標停在原地，三花走到內文下方的空白處。"/>
 
 <sub>捲動筆記時，藍色游標停在原地，三花移到了文字下方。示範中已開啟「<a href="docs/studio-smart-hant.png">就近找空白</a>」（預設關閉）。</sub>
 
@@ -45,11 +45,14 @@
 
 在「小夥伴」頁面底部點選[目前模式](docs/studio-mode-hant.png)，隨時切換陪伴方式。
 
+- **經典跟隨（2.4.1）**　小夥伴貼著游標跑，轉彎時會換邊。停一會兒，小貓會轉過身來坐下。點一下滑鼠，牠就朝游標落點拍爪。
 - **智慧陪伴**　拖曳選取文字時，小貓會在旁邊等你，點一下放開才拍爪。把游標快速甩遠再停住，試試讓牠追上來飛撲。
-- **貼身互動**　小夥伴會緊跟游標。試試連續捲動滾輪，或繞著小貓畫一圈，看牠會不會轉暈。
+- **貼身互動**　小夥伴會跑步追上游標。試試連續捲動滾輪，或繞著小貓畫一圈，看牠會不會轉暈。
 - **靠邊休息**　讓小夥伴待在螢幕一角，偶爾眨眨眼、打個盹。也可以用「自由定位」幫牠挑個位置。
 
-覺得小夥伴太近或太遠？在[設定](docs/studio-smart-hant.png)中把跟隨距離調成「近一點」「適中」或「多留空間」。
+**[經典跟隨的防干擾設定](docs/studio-guard-hant.png)**　在 Windows 的「設定 → 防干擾」或 Mac 的「設定」中，選擇游標經過文字、調整視窗大小時的行為。預設為「暫時隱藏」，也可選「讓開」或「繼續跟隨」。從文字上開始拖曳選取時，小夥伴會等到放開滑鼠才回來。從一般箭頭開始拖曳時，牠可以跟著你經過文字區。也能分別關閉游標避讓、拖曳選取保護或點擊標記。
+
+**智慧陪伴的距離**　在[設定](docs/studio-smart-hant.png)裡選擇「近一點」「適中」或「多留空間」。
 
 **就近找空白**（實驗功能，預設關閉）　在智慧陪伴模式下開啟這個選項，游標停穩時，小夥伴會在附近找空位。Windows、macOS 和 Linux X11 會視需要讀取游標附近一小塊畫面的顏色，每秒最多一次。僅在本機分析，不存圖、不上傳。Mac 需要螢幕錄製權限。Wayland 和 XWayland 不取色。
 
@@ -61,26 +64,39 @@
 
 ## 下載與上手
 
-**Windows 10/11 x64** · 單一執行檔 · 離線使用
+**Windows 10/11 x64** · 2.4.1 · 安裝版或可攜版
 
-1. 下載 [Windows x64 壓縮檔](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/PawCursor-win-x64.zip)。
-2. 解壓縮後連按兩下 `PawCursor.exe`，免安裝。按 <kbd>Alt</kbd> + <kbd>P</kbd> 就能隨時開啟或收起控制台。
+1. 下載 [MSI 安裝程式](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Windows-x64.msi)，安裝後從桌面開啟 PawCursor。也可以選[可攜 ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-win-x64.zip)，完整解壓縮到新資料夾，保留 DLL 與 `Content`，連按兩下 `PawCursor.exe`。
+2. 按 <kbd>Alt</kbd> + <kbd>P</kbd> 開啟或收起控制台。
 3. 在「小夥伴」選一款造型，先在左側預覽。按 <kbd>Enter</kbd> 套用，按 <kbd>Esc</kbd> 保留原本的夥伴。
 
 在桌面上，點擊會穿過夥伴，傳給下方的視窗。想放心試動作，留在控制台的預覽區就好。
 
-**macOS 14 以上** · Apple 晶片與 Intel 通用 · 離線使用
+**macOS 14 以上** · 2.4.1 · Apple 晶片與 Intel 通用 · 離線使用
 
-打開 [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/PawCursor-2.3.0-macOS-Universal.dmg)，將 PawCursor 拖進「應用程式」。按 <kbd>⌥</kbd> + <kbd>P</kbd> 或點選選單列的爪印開啟控制台，按住 <kbd>⌥</kbd> 點按可以代替中鍵。
+打開 [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-macOS-Universal.dmg)，將 PawCursor 拖進「應用程式」。按 <kbd>⌥</kbd> + <kbd>P</kbd> 或點選選單列的爪印開啟控制台，按住 <kbd>⌥</kbd> 點按可以代替中鍵。
 
 Mac 版使用臨時簽署，尚未經過 Apple 公證。首次開啟前請看[安裝說明和控制台預覽](macos/README.md)。
 
-**Linux** · x64 和 ARM64 · 離線使用
+**Linux** · 2.4.1 · x64 和 ARM64 · 離線使用
 
-- x64（`x86_64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/pawcursor_2.3.0_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/PawCursor-2.3.0-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/pawcursor-2.3.0-1.x86_64.rpm)
-- ARM64（`aarch64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/pawcursor_2.3.0_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/PawCursor-2.3.0-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.3.0/pawcursor-2.3.0-1.aarch64.rpm)
+- x64（`x86_64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor_2.4.1_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor-2.4.1-1.x86_64.rpm)
+- ARM64（`aarch64`）　[DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor_2.4.1_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor-2.4.1-1.aarch64.rpm)
 
 開啟 PawCursor，選好夥伴後按「換到桌面」。再次啟動程式即可開啟控制台。X11 支援全桌面跟隨與點擊穿透。Wayland 可用互動小視窗，相容的桌面也支援透明浮層，跨應用程式跟隨需要桌面支援。[安裝與擴充功能說明](linux/README.md) · [Linux 控制台預覽](docs/linux-studio.png)
+
+## 主程式與夥伴更新
+
+如果你還在用 2.3 或更早的版本，請先從系統匣結束舊版，再手動安裝一次 2.4.1。已安裝 2.4.0 的使用者可在系統匣的爪印上按右鍵，選擇「檢查主程式更新」。
+
+如果視窗標題寫著 **Runtime Lab**，你開啟的是「PawCursor 內核預覽」。它只檢查預覽版本。請用上方的 MSI 安裝正式版，或開啟已安裝的「PawCursor」。兩套設定分開儲存。
+
+- **主程式**　看到新版提示，確認後才下載。通過驗證後依系統指示安裝。Windows 可攜版使用者想繼續免安裝，可以手動下載新版 ZIP。
+- **小夥伴**　更新已安裝的夥伴套件時，不用更換整套程式。支援的外觀和聲音可以直接生效，保留自己選的搭配。手動檢查也能發現新夥伴。
+
+動畫和音效仍可離線使用。程式預設每天檢查一次主程式和小夥伴更新。系統地區為中國大陸時優先使用 Gitee，其他地區優先使用 GitHub。Windows 使用者可以在系統匣的爪印上按右鍵，手動檢查、切換來源或關閉自動檢查。
+
+Mac 和 Linux 可在「設定」中檢查更新。Linux X11 支援辨識有名稱的文字和精細操作游標。Wayland 能否在拖曳選取時暫停互動，取決於桌面擴充功能是否提供按鍵狀態。
 
 <details>
 <summary><b>Windows · 看看控制台，學會固定位置、換回上一位和逗貓</b></summary>
@@ -100,7 +116,7 @@ Mac 版使用臨時簽署，尚未經過 Apple 公證。首次開啟前請看[�
 - **聽不到聲音？** 點預覽區右上角的[音量數字](docs/studio-volume-hant.png)。動物夥伴各有自己的聲音，共用一份音量，卜卜、五球和雙寵各自記住音量。先看看這一組的音量，再檢查「全部靜音」、暫停狀態和 Windows 音量混音程式。公仔打盹時本來就很安靜。
 - **開會時**　可以開啟「截圖或錄影時隱藏夥伴」。它只作用於桌面夥伴和軌跡，效果取決於 Windows 版本和錄影工具。分享螢幕前建議先試錄。
 - **偏好設定**　夥伴、體型和位置要確認才會更換。音量、游標和語言立即生效。介面支援简体中文、繁體中文、English、日本語和 한국어。
-- **從舊版升級**　先從系統匣結束執行中的 PawCursor，再開啟新版。正式版沿用 `%LOCALAPPDATA%\PawCursorFusion` 中的偏好設定。體驗版的獨立設定不會覆蓋它。
+- **從舊版升級**　先從系統匣結束執行中的 PawCursor，再開啟新版。正式版沿用 `%LOCALAPPDATA%\PawCursorFusion` 中的偏好設定。先前核心預覽版使用的獨立設定不會覆蓋它。
 
 </details>
 
@@ -117,14 +133,13 @@ PawCursor 的靈感來自 [Bitan Paul 的 Cat Cursor](https://www.catcursor.spac
 <details>
 <summary><b>在 Windows 上建置和測試</b></summary>
 
-在包含 `assets` 和 `sounds` 的完整原始碼根目錄開啟 64 位元 PowerShell。建置使用 Windows 內建的 .NET Framework 4.x 編譯器。
+在完整原始碼根目錄開啟 64 位元 PowerShell。需要 .NET Framework 4.8、Python 3.12、Rust 1.95 和 Visual Studio C++ 建置工具。
 
 ```powershell
 .\build.ps1 -Test
-.\checks.ps1
 ```
 
-第一個指令會產生 `bin\PawCursor.exe` 並執行回歸測試。第二個指令檢查互動、音效、介面配置和雙寵追逐。測試不會移動你的滑鼠或播放測試音效。
+應用程式入口為 `bin\PawCursor.exe`。保留同一目錄下的 DLL 和 `Content` 資料夾。測試涵蓋動作、介面、聲音與更新確認。
 
 </details>
 

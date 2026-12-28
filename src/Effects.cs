@@ -12,7 +12,7 @@ sealed partial class Effects : IDisposable
     readonly Thread worker;
     bool exitWorker, disposed;
     int pendingOp; // 0=none, 1=play, 2=stop
-    string pendingName = "";
+    byte[] pendingAudio;
     string previous = "", playing = "";
     double lastPat = -1, lastVoice = -1, lastSleep = -10, sleepStart;
     public int Volume
@@ -63,7 +63,8 @@ sealed partial class Effects : IDisposable
                     if(exitWorker)return;
                     op=pendingOp;
                     pendingOp=0;
-                    if(op==1)players.TryGetValue(pendingName,out clip);
+                    if(op==1)clip=pendingAudio;
+                    pendingAudio=null;
                 }
                 try
                 {
@@ -93,27 +94,31 @@ sealed partial class Effects : IDisposable
             foreach (string name in bank)
             {
                 int synth = Array.IndexOf(Extras, name);
+                byte[] pcm;
+#if PAW_SPLIT
+                pcm = synth >= 0 ? Pocket.Foley.Synthesize(synth) : MediaStore.Sound(name + ".wav");
+#else
                 using (Stream source = synth >= 0 ? (Stream)new MemoryStream(Pocket.Foley.Synthesize(synth), false)
                                                    : typeof(Effects).Assembly.GetManifestResourceStream(name + ".wav"))
                 {
                     if (source == null)
                         throw new InvalidDataException(name);
-                    byte[] pcm;
                     using (var input = new BinaryReader(source))
                         pcm = input.ReadBytes((int)source.Length);
-                    int rate=pcm.Length>=48?BitConverter.ToInt32(pcm,24):0;
-                    if (pcm.Length < 48 || (rate!=22050 && rate!=24000) || BitConverter.ToInt16(pcm,22)!=1 ||
-                        BitConverter.ToInt16(pcm,20)!=1 || BitConverter.ToInt32(pcm,40)!=pcm.Length-44 ||
-                        BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
-                        throw new InvalidDataException("Expected PCM16 WAV: " + name);
-                    for (int i = 44; i < pcm.Length - 1; i += 2)
-                    {
-                        int sample = BitConverter.ToInt16(pcm, i) * level / 100;
-                        pcm[i] = (byte)sample;
-                        pcm[i + 1] = (byte)(sample >> 8);
-                    }
-                    players.Add(name,pcm);
                 }
+#endif
+                int rate=pcm.Length>=48?BitConverter.ToInt32(pcm,24):0;
+                if (pcm.Length < 48 || (rate!=22050 && rate!=24000) || BitConverter.ToInt16(pcm,22)!=1 ||
+                    BitConverter.ToInt16(pcm,20)!=1 || BitConverter.ToInt32(pcm,40)!=pcm.Length-44 ||
+                    BitConverter.ToUInt32(pcm, 36) != 0x61746164 || BitConverter.ToInt16(pcm, 34) != 16)
+                    throw new InvalidDataException("Expected PCM16 WAV: " + name);
+                for (int i = 44; i < pcm.Length - 1; i += 2)
+                {
+                    int sample = BitConverter.ToInt16(pcm, i) * level / 100;
+                    pcm[i] = (byte)sample;
+                    pcm[i + 1] = (byte)(sample >> 8);
+                }
+                players.Add(name,pcm);
             }
         }
     }
@@ -135,9 +140,9 @@ sealed partial class Effects : IDisposable
         {
             pendingOp = 1;
 #if PAW_ANIMALS
-            pendingName = clip;
+            players.TryGetValue(clip,out pendingAudio);
 #else
-            pendingName = name;
+            players.TryGetValue(name,out pendingAudio);
 #endif
         }
         wake.Set();
@@ -204,7 +209,7 @@ sealed partial class Effects : IDisposable
         lock (gate)
         {
             pendingOp = 2;
-            pendingName = toStop;
+            pendingAudio=null;
         }
         wake.Set();
     }

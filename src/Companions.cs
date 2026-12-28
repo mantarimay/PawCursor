@@ -106,15 +106,20 @@ internal sealed class Companions
     }
 
     // Keep eyes on the actual pointer, even when the destination is offset.
-    public void Advance(double dt, Vec pointer, Vec destination, bool input, bool guided, bool react)
+    public void Advance(double dt, Vec pointer, Vec destination, bool input, bool guided, bool react, bool attached=false)
     {
         bool anchored=Role.Fixed && !Actors.OnStage;
         Jumper lead=Actors.Actor(Actors.Count/2);
         bool airborne=lead.Airborne;
-        if(Role.Duo) Duet.Guide(dt,destination,input && !anchored,guided);
+        if(attached)
+        {
+            if(Role.Duo) Duet.Attach(dt,destination);
+            else Actors.Pin(destination);
+        }
+        else if(Role.Duo) Duet.Guide(dt,destination,input && !anchored,guided);
         else if(guided && !anchored)Actors.SetTarget(destination);
-        Actors.Step(dt,pointer,!guided && !anchored && !Role.Duo && !Actors.OnStage,react);
-        if(Role.Duo) Duet.Step(dt);
+        Actors.Step(dt,pointer,!attached && !guided && !anchored && !Role.Duo && !Actors.OnStage,react);
+        if(Role.Duo) Duet.Step(dt,attached);
         if(airborne && !lead.Airborne && Sound!=null)Sound(Cue.None);
     }
     public void Draw(Graphics g, Cat model)

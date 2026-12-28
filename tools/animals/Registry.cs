@@ -36,10 +36,15 @@ internal static partial class AnimalBook
     public static Bitmap Portrait(int id){return Portrait(id,Outfits.Saved[id],-.58);}
     public static Bitmap Portrait(int id,PetLook look,double angle)
     {
+        using(var cat=new Cat(2))return Portrait(cat,id,look,angle);
+    }
+    // Studio renders a grid on one thread. Reuse the same density-2 scratch
+    // surface between portraits, returning a separate cropped bitmap each time.
+    internal static Bitmap Portrait(Cat cat,int id,PetLook look,double angle)
+    {
         using(var b=new Bitmap(344,344,PixelFormat.Format32bppPArgb)){
 
         using(var g=Graphics.FromImage(b))
-        using(var cat=new Cat(2))
         {
             cat.Preview=look;
             PenKit.Quality(g);

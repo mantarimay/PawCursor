@@ -1,19 +1,13 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Threading.Tasks;
 
 partial class DesktopCat
 {
-    readonly Pocket.DesktopGuide guide=new Pocket.DesktopGuide();
+    readonly Pocket.DesktopGuide guide=Pocket.DesktopGuide.ForDesktop();
     readonly Kitten kitten = new Kitten();
     Cat model;
     int density;
-
-    Task BeginRenderer()
-    {
-        return Task.FromResult(0);
-    }
 
     void EndRenderer()
     {
@@ -24,7 +18,7 @@ partial class DesktopCat
         }
     }
 
-    Task<Pose> Render(Input input)
+    Pose Render(Input input)
     {
         float unit = scale * dpi;
         var frame = new FrameInput
@@ -38,12 +32,12 @@ partial class DesktopCat
             unit = unit,
             press = test?input.press:input.raw,
             dragging = input.dragging, precision = input.precision, menu = input.menu,
-            leftHeld = input.leftHeld,
+            leftHeld = input.leftHeld, textPointer=input.textPointer,
             noPointer = input.noPointer, reduced = reducedMotion, caret=caret,
             scroll = input.scroll,
             volume = input.volume,
             toy = input.toy,
-            grab = input.grab,
+            grab = input.grab, canGrab=yarn, obscured=input.obscured, shapeUnavailable=false,
             busy = input.busy,
             reset = input.reset,
             fastRest = test,
@@ -55,6 +49,7 @@ partial class DesktopCat
         else guide.Cat(kitten,DesktopRole,area,dpi,frame);
 
         Point origin=PaintCat(kitten.x,kitten.y,unit,test?coat:DesktopRole.Id,kitten.pose,input.time);
+        if(!test)guide.Mark(bmpGraphics,area.X+origin.X,area.Y+origin.Y);
         float drawX=(float)(kitten.x-origin.X), drawY=(float)(kitten.y-origin.Y);
         var pose = new Pose
         {
@@ -71,7 +66,7 @@ partial class DesktopCat
             pose.ball = new PointF(drawX + (float)(grip.x * unit), drawY + (float)((grip.y + 6) * unit));
         }
 
-        return Task.FromResult(pose);
+        return pose;
     }
 
     Point PaintCat(double x,double y,float unit,int id,Posture posture,double time)

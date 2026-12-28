@@ -5,7 +5,9 @@ using System;
 internal sealed partial class Cat
 {
     internal const int RedPanda=12, Cameo=13;
-#if PAW_ANIMALS
+#if PAW_PACKS
+    internal static int CoatCount {get{return AnimalBook.First+AnimalBook.Count;}}
+#elif PAW_ANIMALS
     internal const int CoatCount=AnimalBook.First+AnimalBook.Count;
 #else
     internal const int CoatCount=Cameo+1;

@@ -22,6 +22,9 @@ test_app() {
         xcrun vtool -show-build "$binary" | grep -E 'minos|platform' || true
     done
     codesign --verify --deep --strict --verbose=2 "$app"
+    if [[ -n "${PAWCURSOR_PACK_TEST_DIR:-}" ]]; then
+        "$exe" --check-packs "$PAWCURSOR_PACK_TEST_DIR"
+    fi
     "$exe" "${3:---self-test}"
     PAW_QA_DIR="$qa" python3 - "$exe" <<'PY'
 import subprocess, sys

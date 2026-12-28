@@ -56,6 +56,11 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     NSMutableDictionary<NSString *,NSArray<NSNumber *> *> *_pending;
     NSMutableDictionary<NSString *,NSMutableArray *> *_undo, *_redo;
     NSMutableDictionary<NSString *,NSNumber *> *_remembered;
+#ifdef PAW_PACKS
+    NSMutableDictionary<NSString *,NSString *> *_rememberedPacks;
+    NSInteger _speciesPage;
+    PCChoice *_updateButton;
+#endif
     PCChoice *_undoButton, *_redoButton, *_resetButton;
 }
 
@@ -68,9 +73,16 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
         _window=window;
         window.owner=self;
         window.releasedWhenClosed=NO;
+#ifdef PAW_PACKS
+        NSString *version=PCAppVersion();
+#else
         NSString *version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-        window.title=[NSString stringWithFormat:@"PawCursor   ·   %@",version ?: @"2.3"];
+#endif
+        window.title=[NSString stringWithFormat:@"PawCursor   ·   %@",version ?: @"2.4.1"];
         _remembered=[NSMutableDictionary dictionary];
+#ifdef PAW_PACKS
+        _rememberedPacks=[NSMutableDictionary dictionary];
+#endif
         window.delegate=self;
         window.movableByWindowBackground=YES;
         window.collectionBehavior=NSWindowCollectionBehaviorMoveToActiveSpace;
@@ -113,6 +125,10 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     [_window orderOut:nil];
     [_stage clearTrail];
     _stage.picture=nil;
+#ifdef PAW_PACKS
+    // Only visible gallery controls retain decoded pack images.
+    if (_model.catalog) _page.subviews=@[];
+#endif
 }
 - (void)refresh {
     [self closeWells];
@@ -193,7 +209,11 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 - (void)page:(NSInteger)tab { _tab=tab; _editing=NO; [self refreshPage]; }
 - (void)look:(NSInteger)index {
     if (index<0 || index>=(NSInteger)[_model names:_draft.kind].count) return;
+#ifdef PAW_PACKS
+    [_model choose:index forPick:_draft];
+#else
     _draft.index=index;
+#endif
     _browse=NO;
     if (_draft.group) _editing=NO;
     [self rememberPreset];
@@ -268,23 +288,102 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
         if ([line[@"ids"] containsObject:@(_draft.index)]) return line;
     return nil;
 }
+#ifdef PAW_PACKS
+- (BOOL)catalogBusy {
+    if (!_window.visible && !_window.miniaturized) return NO;
+    if (_window.attachedSheet || _countdown || ![_pending isEqual:_model.outfits]) return YES;
+    if (_editing) for (NSView *v in _page.subviews)
+        if ([v isKindOfClass:NSColorWell.class] && [(NSColorWell *)v isActive]) return YES;
+    return NO;
+}
+- (void)catalogChanged {
+    if (!_window.visible && !_window.miniaturized) return;
+    [_model resolve:_drafts[PCCat]];
+    _pending=[_model.outfits mutableCopy];
+    // The undo/redo dictionaries are already keyed by stable style addresses.
+    if (_draft.kind==PCCat) {
+        if (_draft.packKey && !_draft.index) { _browse=YES; _editing=NO; _speciesPage=0; }
+        else [self rememberPreset];
+    }
+    _stage.picture=nil;
+    [self updateDraft];
+    [self refreshPage];
+}
+- (BOOL)previewPack:(NSString *)key {
+    PCPick *preview=[_model.catalog previewForKey:key];
+    if (!preview || !_window.visible || self.catalogBusy) return NO;
+    _tab=0;
+    _draft=_drafts[preview.kind];
+    _editing=NO;
+    _stage.picture=nil;
+    [_stage clearTrail];
+    [self look:preview.index];
+    return YES;
+}
+- (void)rememberAt:(NSString *)address {
+    if (_draft.packKey && _draft.index>=PCFirstPack) {
+        _rememberedPacks[address]=_draft.packKey;
+        [_remembered removeObjectForKey:address];
+    } else {
+        [_rememberedPacks removeObjectForKey:address];
+        _remembered[address]=@(_draft.index);
+    }
+}
+- (void)pageControls:(NSInteger)page total:(NSInteger)total x:(CGFloat)x y:(CGFloat)y action:(SEL)sel {
+    PCChoice *back=PCButton(_page,R(x,y,31,31),@"",PCQuiet,self,sel,-1);
+    back.art=PCSymbol(@"chevron.left",14);
+    back.accessibilityLabel=L("上一页|上一頁|Previous page|前のページ|이전 페이지");
+    NSString *label=[NSString stringWithFormat:@"%ld / %ld",(long)page+1,(long)total];
+    PCLabel(_page,R(x+33,y+7,56,20),label,12,NSFontWeightMedium).alignment=NSTextAlignmentCenter;
+    PCChoice *next=PCButton(_page,R(x+91,y,31,31),@"",PCQuiet,self,sel,1);
+    next.art=PCSymbol(@"chevron.right",14);
+    next.accessibilityLabel=L("下一页|下一頁|Next page|次のページ|다음 페이지");
+}
+- (void)turnSpecies:(NSButton *)button {
+    NSInteger total=([_model.data[@"groups"] count]+15)/16;
+    if (total<2) return;
+    _speciesPage=(_speciesPage+button.tag+total)%total;
+    [self refreshPage];
+}
+- (void)turnPresets:(NSButton *)button {
+    NSArray<NSNumber *> *all=self.presets;
+    NSInteger total=(all.count+14)/15;
+    if (total<2) return;
+    NSInteger page=[all indexOfObject:@(_draft.index)]/15;
+    NSInteger first=((page+button.tag+total)%total)*15;
+    [self look:all[first].integerValue];
+}
+#endif
+- (NSNumber *)rememberedAt:(NSString *)address {
+#ifdef PAW_PACKS
+    NSString *key=_rememberedPacks[address];
+    if (key) return _model.catalog.ids[key];
+#endif
+    return _remembered[address];
+}
 - (void)rememberPreset {
     if (_draft.kind!=PCCat) return;
     NSDictionary *group=[self groupFor:_draft.index];
     NSNumber *first=[[self selectedLine][@"ids"] firstObject];
     if (group && first) {
+#ifdef PAW_PACKS
+        _speciesPage=[_model.data[@"groups"] indexOfObject:group]/16;
+        [self rememberAt:group[@"key"]];
+        if ([group[@"lines"] count]>1) [self rememberAt:first.stringValue];
+#else
         _remembered[group[@"key"]]=@(_draft.index);
         _remembered[first.stringValue]=@(_draft.index);
+#endif
     }
 }
 - (void)openGroup:(NSButton *)sender {
     NSDictionary *group=_model.data[@"groups"][sender.tag];
-    NSNumber *index=_remembered[group[@"key"]] ?: group[@"lines"][0][@"ids"][0];
+    NSNumber *index=[self rememberedAt:group[@"key"]] ?: group[@"lines"][0][@"ids"][0];
     [self look:index.integerValue];
 }
 - (void)changeLine:(NSPopUpButton *)sender {
     NSNumber *first=@(sender.selectedItem.tag);
-    [self look:(_remembered[first.stringValue] ?: first).integerValue];
+    [self look:([self rememberedAt:first.stringValue] ?: first).integerValue];
 }
 - (void)showSpecies:(id)sender { _browse=YES; _editing=NO; [self refreshPage]; }
 - (void)showPresets:(id)sender { _browse=NO; _editing=NO; [self refreshPage]; }
@@ -298,18 +397,33 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     NSArray *groups=_model.data[@"groups"];
     NSDictionary *current=[self groupFor:_draft.index];
     NSString *title=L("选择种类|選擇種類|Choose a species|種類を選ぶ|종류 선택");
-    PCLabel(_page,R(24,133,240,24),title,14,NSFontWeightSemibold);
+    NSInteger first=0, count=groups.count;
+    CGFloat titleWidth=240;
+#ifdef PAW_PACKS
+    if (count>16) {
+        NSInteger pages=(count+15)/16;
+        _speciesPage=MIN(_speciesPage,pages-1);
+        first=_speciesPage*16;
+        count=MIN(16,count-first);
+        titleWidth=154;
+        [self pageControls:_speciesPage total:pages x:187 y:127 action:@selector(turnSpecies:)];
+    }
+#endif
+    PCLabel(_page,R(24,133,titleWidth,24),title,14,NSFontWeightSemibold);
     PCChoice *go=PCButton(_page,R(320,125,199,34),L("当前搭配|目前搭配|Current look|今の組み合わせ|현재 꾸미기"),PCQuiet,self,@selector(showPresets:),0);
     go.art=PCSymbol(@"slider.horizontal.3",15);
     PCPick *sample=[_draft copy];
     NSInteger rows=MAX(1,((NSInteger)groups.count+3)/4);
+#ifdef PAW_PACKS
+    rows=MIN(4,rows);
+#endif
     CGFloat dy=340./rows;
-    for (NSInteger i=0;i<(NSInteger)groups.count;i++) {
-        NSDictionary *group=groups[i];
-        NSNumber *index=_remembered[group[@"key"]] ?: group[@"lines"][0][@"ids"][0];
+    for (NSInteger i=0;i<count;i++) {
+        NSDictionary *group=groups[first+i];
+        NSNumber *index=[self rememberedAt:group[@"key"]] ?: group[@"lines"][0][@"ids"][0];
         sample.index=index.integerValue;
         PCChoice *b=PCButton(_page,R(21+(i%4)*126,163+(i/4)*dy,120,dy-5),
-            [_model titleForGroup:group],PCGallery,self,@selector(openGroup:),i);
+            [_model titleForGroup:group],PCGallery,self,@selector(openGroup:),first+i);
         b.picked=[group isEqual:current];
         b.art=[_model thumb:sample]; b.toolTip=b.title;
     }
@@ -350,15 +464,28 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     } else if (_draft.group) {
         PCLabel(_page,R(190,133,325,22),L("可在单球中分别搭配|可在單球中分別搭配|Style the five balls individually|各ボールで着せ替え|각 공을 따로 꾸며 보세요"),12,NSFontWeightMedium);
     }
+    CGFloat available=340.;
+#ifdef PAW_PACKS
+    if (animal && ids.count>15) {
+        NSUInteger page=[ids indexOfObject:@(_draft.index)]/15;
+        [self pageControls:page total:(ids.count+14)/15 x:208 y:471 action:@selector(turnPresets:)];
+        ids=[ids subarrayWithRange:NSMakeRange(page*15,MIN(15,ids.count-page*15))];
+        available=302.;
+    }
+#endif
     NSInteger count=ids.count;
     NSInteger cols=_draft.kind==PCBubu ? 6 : (count>15 ? 4 : count>8 ? 5 : count>4 ? 4 : 3);
     NSInteger rows=MAX(1,(count+cols-1)/cols);
-    CGFloat step=504./cols, dy=MIN(164.,340./rows);
+    CGFloat step=504./cols, dy=MIN(164.,available/rows);
     NSArray *names=[_model names:_draft.kind];
     PCPick *sample=[_draft copy];
     for (NSInteger i=0;i<count;i++) {
         NSInteger idx=ids[i].integerValue;
+#ifdef PAW_PACKS
+        [_model choose:idx forPick:sample];
+#else
         sample.index=idx;
+#endif
         NSString *title=names[idx];
         if (animal && [title containsString:@"·"]) title=[title componentsSeparatedByString:@"·"].lastObject;
         PCChoice *b=PCButton(_page,R(21+(i%cols)*step,164+(i/cols)*dy,step-6,dy-6),
@@ -390,6 +517,10 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 }
 - (void)pushLook:(NSArray *)look to:(NSMutableDictionary<NSString *,NSMutableArray *> *)history {
     NSString *key=_draft.styleKey;
+#ifdef PAW_PACKS
+    // A default is a reference, not a snapshot of a particular revision.
+    if (!_draft.packKey && !_pending[key]) look=@[];
+#endif
     if (!history[key]) history[key]=[NSMutableArray array];
     NSMutableArray *stack=history[key];
     if (stack.count>=64) [stack removeObjectAtIndex:0];
@@ -405,7 +536,12 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 }
 - (void)revise:(NSArray *)look refresh:(BOOL)refresh {
     NSArray *before=self.appearance;
-    if (!before || [before isEqual:look]) return;
+    BOOL same=[before isEqual:look];
+#ifdef PAW_PACKS
+    if (same && !_draft.packKey && _pending[_draft.styleKey] &&
+        look==[_model style:_draft][@"look"]) same=NO;
+#endif
+    if (!before || same) return;
     [self pushLook:before to:_undo];
     [_redo removeObjectForKey:_draft.styleKey];
     [self previewLook:look refresh:refresh];
@@ -417,6 +553,14 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     if (!look) return;
     [self pushLook:self.appearance to:undo ? _redo : _undo];
     [from removeLastObject];
+#ifdef PAW_PACKS
+    if (!_draft.packKey) {
+        if (look.count) _pending[_draft.styleKey]=look;
+        else [_pending removeObjectForKey:_draft.styleKey];
+        [self updateDraft]; [self refreshPage];
+        return;
+    }
+#endif
     [self previewLook:look refresh:YES];
 }
 - (void)resetLook:(id)sender { [self revise:[_model style:_draft][@"look"] refresh:YES]; }
@@ -591,14 +735,14 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     PCLabel(_page,R(164,528,81,24),W("mode"),12,NSFontWeightMedium);
     NSPopUpButton *placement=[[NSPopUpButton alloc] initWithFrame:R(237,524,147,30) pullsDown:NO];
     // Keep storage indices 1...5 for existing corner and custom pins.
-    for (NSNumber *mode in @[@0,@6,@1,@2,@3,@4,@5]) {
+    for (NSNumber *mode in @[@0,@6,@7,@1,@2,@3,@4,@5]) {
         [placement addItemWithTitle:W("places")[mode.integerValue]];
         placement.lastItem.tag=mode.integerValue;
     }
     [placement selectItemWithTag:_draft.place];
     placement.target=self;placement.action=@selector(placement:);
     placement.accessibilityLabel=W("mode");
-    placement.toolTip=_draft.fixed ? W("parkTip") : _draft.place==PCPlayful ? W("playTip") : W("smartTip");
+    placement.toolTip=_draft.fixed ? W("parkTip") : _draft.place==PCClassicFollow ? W("classicTip") : _draft.place==PCPlayful ? W("playTip") : W("smartTip");
     [_page addSubview:placement];
     _pinButton=PCButton(_page,R(391,520,128,38),L("3 秒后取点|3 秒後取點|Pin in 3s|3 秒後に固定|3초 후 고정"),PCQuiet,self,@selector(startPin:),0);
     _pinButton.toolTip=L("也可以移到目标位置后按 F2|也可以移到目標位置後按 F2|Or move to the spot and press F2|ポインタを移動して F2|위치를 정하고 F2");
@@ -690,6 +834,9 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
         case 6: [_host togglePause]; return;
         case 7: _model.reduced=on; break;
         case 9: _model.outline=on; break;
+        case 10: _model.pointerPolicy=(_model.pointerPolicy&~1)|(on?0:1); break;
+        case 11: _model.pointerPolicy=(_model.pointerPolicy&~8)|(on?0:8); break;
+        case 12: _model.keepClear=on; break;
         case 8:
             _model.findSpace=on;
             if (on && !_model.testing && !CGPreflightScreenCaptureAccess()) CGRequestScreenCaptureAccess();
@@ -756,8 +903,29 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     label=[label stringByReplacingOccurrencesOfString:@"{1}" withString:[NSString stringWithFormat:@"%.1f",_model.sampleTenths*.1]];
     return _model.sampleState==1 ? [label stringByAppendingFormat:@"  ·  %@",W("cooling")] : label;
 }
+#ifdef PAW_PACKS
+- (void)openUpdates:(id)sender { [_host openUpdates]; }
+- (void)setUpdateAvailable:(BOOL)available {
+    _updateAvailable=available;
+    _updateButton.picked=available;
+    _updateButton.title=available ? L("有可用更新|有可用更新|Update available|更新あり|업데이트 가능") :
+        L("检查更新|檢查更新|Updates|アップデート|업데이트");
+    _updateButton.accessibilityLabel=_updateButton.title;
+}
+#endif
+- (void)textPolicyChanged:(NSPopUpButton *)sender {
+    _model.pointerPolicy=(_model.pointerPolicy&~6)|(sender.indexOfSelectedItem<<1);
+    [_host changed];
+}
 - (void)preferences {
+#ifdef PAW_PACKS
+    PCLabel(_page,R(24,101,119,22),L("界面语言|介面語言|Language|言語|언어"),13,NSFontWeightMedium);
+    _updateButton=PCButton(_page,R(149,92,162,35),@"",PCQuiet,self,@selector(openUpdates:),0);
+    _updateButton.art=PCSymbol(@"arrow.down.circle",15);
+    [self setUpdateAvailable:_updateAvailable];
+#else
     PCLabel(_page,R(24,101,276,22),W("language"),13,NSFontWeightMedium);
+#endif
     NSPopUpButton *languages=[[NSPopUpButton alloc] initWithFrame:R(328,95,192,31) pullsDown:NO];
     [languages addItemsWithTitles:_model.data[@"languages"]];
     [languages selectItemAtIndex:_model.language];
@@ -775,6 +943,19 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     PCLine(_page,22,284,496);
     [self toggleRow:W("reduce") at:290 value:_model.reduced tag:7];
     [self toggleRow:L("身体描边|身體描邊|Body outline|体のふちどり|몸 윤곽선") at:326 value:_model.outline tag:9];
+    if (_draft.place==PCClassicFollow) {
+        [self toggleRow:W("keepClear") at:358 value:_model.keepClear tag:12];
+        [self toggleRow:W("dragGuard") at:389 value:!(_model.pointerPolicy&1) tag:10];
+        [self toggleRow:W("markClick") at:420 value:!(_model.pointerPolicy&8) tag:11];
+        PCLabel(_page,R(24,457,298,24),W("textRegion"),13,NSFontWeightMedium);
+        NSPopUpButton *policy=[[NSPopUpButton alloc] initWithFrame:R(328,452,192,31) pullsDown:NO];
+        [policy addItemsWithTitles:W("textChoices")];
+        [policy selectItemAtIndex:(_model.pointerPolicy&6)/2];
+        policy.target=self;policy.action=@selector(textPolicyChanged:);
+        policy.accessibilityLabel=W("textRegion");
+        [_page addSubview:policy];
+        policy.toolTip=W("textHint");
+    } else {
     PCLabel(_page,R(24,367,279,24),W("distance"),13,NSFontWeightMedium);
     NSPopUpButton *distance=[[NSPopUpButton alloc] initWithFrame:R(328,362,192,31) pullsDown:NO];
     [distance addItemsWithTitles:W("distances")];
@@ -786,6 +967,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
     NSString *permission=L("需录屏权限。|需錄影權限。|Requires Screen Recording. |画面収録の権限が必要です。|화면 기록 권한이 필요해요. ");
     footnote(_page,R(24,428,494,36),[NSString stringWithFormat:@"%@%@ %@",permission,W("sampleHint"),W("localHint")]);
     footnote(_page,R(24,464,494,32),[self sampleStatus]);
+    }
     PCLine(_page,22,497,496);
     if (_model.previous) {
         NSString *back=[NSString stringWithFormat:@"%@  %@",W("back"),[_model name:_model.previous]];

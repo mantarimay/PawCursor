@@ -16,7 +16,9 @@ internal struct Tick
     public const int Stage = 1, Reset = 2, Inside = 4, Grab = 8, ToyPlay = 16,
         Drag = 32, Reduce = 64, NoPointer = 128, Menu = 256, Held = 512,
         DistanceBit = 1024, Sample = 4096, Precision = 8192,
-        HideOutline = 16384, CustomLook = 32768;
+        HideOutline = 16384, CustomLook = 32768, TextPointer = 65536, PointerPolicy = 131072,
+        // Bits 17 through 20 encode the four pointer policy switches.
+        AllowOverlap = 1<<21, YarnEnabled = 1<<22, ShapeUnavailable = 1<<23, ReservedArea = 1<<24;
     public readonly bool Has(int flag) => (Flags & flag) != 0;
 }
 
@@ -83,7 +85,7 @@ internal sealed class Simulation : IDisposable
     readonly Effects audio = new(false);
     readonly PetLook[] figures = (PetLook[])Outfits.Saved.Clone();
     readonly Companions cast = new();
-    readonly DesktopGuide guide = new();
+    readonly DesktopGuide guide = DesktopGuide.ForDesktop();
     readonly MousePlay stagePlay = new();
     readonly SpaceProbe probe = new(null,systemSnapshot:OperatingSystem.IsMacOS());
     bool sampling;
@@ -132,7 +134,8 @@ internal sealed class Simulation : IDisposable
         return p;
     }
     double Zoom => stage ? (role.Size switch { 0 => 1.16, 1 => 1.38, _ => 1.56 })*
-        (role.Kind==Partner.Cat?AnimalBook.Scale(role.Id):1) : role.CatScale;
+        (role.Kind==Partner.Cat?AnimalBook.Scale(role.Id):1) :
+        role.Kind==Partner.Cat && role.Spot==Partner.Classic ? role.ClassicScale : role.CatScale;
     Vec StageFoot() => new(sw*.5+64*Math.Tanh((kitten.x-sw*.5)/64),
         sh*.791+8*Math.Tanh((kitten.y-sh*.791)/8));
 
@@ -159,6 +162,14 @@ internal sealed class Simulation : IDisposable
             (IntPtr)q.Foreground,f.reset?RectangleF.Empty:guide.Footprint);
     }
 
+#if PAW_PORTABLE
+    public void CatalogChanged()
+    {
+        if(role.Kind!=Partner.Cat||role.Id<PawCatalog.BuiltInCount)return;
+        audio.FlushPackAudio();
+        started=false;
+    }
+#endif
     public void Advance(in Tick input)
     {
         if (!double.IsFinite(input.Width + input.Height + input.X + input.Y + input.Delta + input.Scale) ||
@@ -189,12 +200,15 @@ internal sealed class Simulation : IDisposable
             dt=dt,time=time,x=cursor.X,y=cursor.Y,width=sw,height=sh,unit=Zoom,
             press=press,scroll=input.Scroll,toy=input.Toy,reset=reset,
             toyReaction=input.Has(Tick.ToyPlay),grab=input.Has(Tick.Grab),
+            canGrab=input.Has(Tick.YarnEnabled),shapeUnavailable=input.Has(Tick.ShapeUnavailable),
             dragging=input.Has(Tick.Drag),leftHeld=input.Has(Tick.Held),reduced=input.Has(Tick.Reduce),
-            precision=input.Has(Tick.Precision),onStage=stage,fastRest=false,caret=RectangleF.Empty,
-            noPointer=input.Has(Tick.NoPointer),menu=input.Has(Tick.Menu),
+            precision=input.Has(Tick.Precision),textPointer=input.Has(Tick.TextPointer),onStage=stage,fastRest=false,caret=RectangleF.Empty,
+            noPointer=input.Has(Tick.NoPointer),menu=input.Has(Tick.Menu),obscured=input.Has(Tick.ReservedArea),
             demo=(uint)action < Moves.Length ? Moves[action] : ""
         };
         guide.Distance=Math.Min(2,(input.Flags/Tick.DistanceBit)&3);
+        guide.Policy=(input.Flags/Tick.PointerPolicy)&15;
+        guide.KeepClear=!input.Has(Tick.AllowOverlap);
         ObserveSpace(input,sample,work);
         bool hand=inside && !reset && !sample.reduced && !sample.leftHeld && !sample.dragging &&
             !sample.noPointer && !sample.menu && press==0 && input.Scroll==0 && action<0;
@@ -344,14 +358,20 @@ internal sealed class Simulation : IDisposable
         }
         if (!split) back.Dispose();
         bool cat = role.Kind==0;
-        if (!stage) result.Alpha=guide.Alpha/255.0;
+        if (!stage)
+        {
+            guide.Mark(surface,0,0);
+            result.Alpha=guide.Alpha/255.0;
+        }
         bool sleep = cat ? kitten.state=="sleep" : cast.Actors.Sleeping && !role.Duo;
         bool calm = cat ? kitten.state is "sit" or "idle" or "lieDown" : cast.Calm;
         audio.Take(ref result);
         result.Samples=probe.Gate.Count;
         result.SampleTenths=(int)Math.Round(Math.Min(9999,probe.Gate.LastMs)*10);
         result.SampleState=probe.Gate.Failed?2:probe.Gate.Cooling(time)?1:0;
-        result.Rest=sleep?2:calm?1:0;
+        // Keep the fade smooth even when a pointer enters an editor during
+        // a nap. Throttle the fully hidden state as we do for sleeping.
+        result.Rest=result.Alpha==0?2:result.Alpha<1?0:sleep?2:calm?1:0;
         result.Holding=cat && kitten.ball?1:0;
         return result;
     }

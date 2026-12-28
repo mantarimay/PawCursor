@@ -63,19 +63,27 @@ namespace Pocket
         // Material lookup and lighting stay independent of the output size and monitor DPI.
         internal sealed partial class Body : IDisposable
         {
+            [StructLayout(LayoutKind.Sequential)]
             struct Sample
             {
-                public float X,Y,Z;
-                public float Nx,Ny,Nz,Shade;
+                // Two four-word groups for vector loads in paw_pocket_v2.
+                public float X,Y,Z,Nz;
+                public float Nx,Ny,Shade;
                 public int Offset;
-                public uint Color,Lit;
+            }
+            [StructLayout(LayoutKind.Sequential)]
+            struct Pigment
+            {
+                public uint Color;
             }
             readonly Piece core;
             readonly int id,w,h,density,fw,fh;
             readonly float centerX,centerY,ry;
             readonly int fx,fy;
             readonly float[] radius;
-            readonly Sample[] front;
+            readonly Sample[] geometry;
+            readonly Pigment[] front;
+            readonly uint[] lit;
             readonly int count;
             readonly Bitmap face,frame;
             readonly Graphics ink;
@@ -97,7 +105,25 @@ namespace Pocket
                     ((id!=26 && id!=34 && id!=35) || Math.Abs(a.Bend-b.Bend)<.3) &&
                     (id!=4 || (a.Cheer==0 && b.Cheer==0) || a.Time==b.Time);
             }
-            public Body(Figure model,int costume)
+            // Match the actual sampling grid and alpha coverage before reusing
+            // immutable geometry. Dyes preserve alpha and live in a separate array.
+            unsafe Body MatchingBall(uint* src,int covered)
+            {
+                const int first=Wardrobe.FirstBall;
+                if(id<first || id>=first+5) return null;
+                for(int slot=first;slot<first+5;slot++)
+                {
+                    Body b=Wardrobe.CachedBody(slot);
+                    if(b==null || b.count!=covered || b.w!=w || b.h!=h || b.density!=density ||
+                        b.core.Factor!=core.Factor || b.core.X!=core.X || b.core.Y!=core.Y ||
+                        b.centerX!=centerX || b.centerY!=centerY) continue;
+                    int i=0;
+                    while(i<covered && (src[b.geometry[i].Offset]>>24)==(b.front[i].Color>>24)) i++;
+                    if(i==covered) return b;
+                }
+                return null;
+            }
+            public unsafe Body(Figure model,int costume)
             {
                 id=costume;
                 int n=0;
@@ -143,80 +169,102 @@ namespace Pocket
                 ink.TranslateTransform(-fx,-fy);
                 ink.ScaleTransform(density,density);
 
-                int[] src=new int[w*h];
+                uvLeft=new int[fh];uvRight=new int[fh];
                 BitmapData bits=core.Pixels.LockBits(fr,ImageLockMode.ReadOnly,Format);
-                try { Marshal.Copy(bits.Scan0,src,0,src.Length); }
-                finally { core.Pixels.UnlockBits(bits); }
-
-                centerX=(float)(core.PinX*density);centerY=(float)(core.PinY*density);
-                float cx=centerX-(float)(core.X*density),cy=centerY-(float)(core.Y*density);
-                float[] half=new float[h];
-                float largest=0,highest=0;
-                for(int y=0;y<h;y++)
+                try
                 {
-                    int mass=0;
-                    for(int x=0;x<w;x++) mass+=(int)((uint)src[y*w+x]>>24);
-                    if(mass==0) continue;
-                    half[y]=mass/510f;
-                    highest=Math.Max(highest,Math.Abs(y+.5f-cy)+.5f);
-                    largest=Math.Max(largest,half[y]);
-                }
-                // All costume balls and hood openings have analytical radii. The original
-                // round-bottom sprout has a flatter base, so retain its authored profile.
-                bool sprout=id<4 || (id>=17 && id<=24);
-                if(Math.Abs(largest-54*density*core.Factor)>2.1) sprout=false;
-                bool round=id>=25;
-                ry=(float)(density*core.Factor*(round ? 59.5 : sprout ? 50.95 : 46));
-                if(Math.Abs(highest-ry)>2.8) ry=highest;
-                float rx=(float)(density*core.Factor*(round ? 59.5 : sprout ? 54 : 49));
-                if(Math.Abs(largest-rx)>2.8) rx=largest;
-                radius=new float[h+1];
-                front=new Sample[w*h];
-                int pnt=0;
-                for(int y=0;y<h;y++)
-                {
-                    float dy=(y+.5f-cy)/ry;
-                    float band=(float)Math.Sqrt(Math.Max(.0001,1-dy*dy));
-                    float r=sprout ? Math.Max(half[y],.001f) : rx*band;
-                    // Radius of the material chart before latitude foreshortening.
-                    radius[y]=sprout && band>.14f ? r/band : rx;
-                    float slope=0;
-                    if(sprout && y>=3 && y<h-3) slope=(half[y+3]-half[y-3])/6;
-                    for(int x=0;x<w;x++)
+                    if(bits.Stride!=w*4) throw new InvalidDataException("Unexpected body pitch.");
+                    uint* src=(uint*)bits.Scan0;
+                    centerX=(float)(core.PinX*density);centerY=(float)(core.PinY*density);
+                    float cx=centerX-(float)(core.X*density),cy=centerY-(float)(core.Y*density);
+                    float[] half=new float[h];
+                    int covered=0;
+                    float largest=0,highest=0;
+                    for(int y=0;y<h;y++)
                     {
-                        int at=y*w+x;
-                        uint rgba=(uint)src[at];
-                        if(rgba<0x01000000) continue;
-                        float t=Math.Max(-1,Math.Min(1,(x+.5f-cx)/r));
-                        float z=(float)Math.Sqrt(Math.Max(0,1-t*t));
-                        float nx=t*band, nz=z*band, ny=dy;
-                        if(sprout)
+                        int mass=0;
+                        for(int x=0;x<w;x++)
                         {
-                            float cos=(float)(1/Math.Sqrt(1+slope*slope));
-                            nx=t*cos; ny=-slope*cos; nz=z*cos;
+                            int alpha=(int)(src[y*w+x]>>24);
+                            if(alpha>0) covered++;
+                            mass+=alpha;
                         }
-                        float occlusion=0;
-                        if(sprout)
-                        {
-                            float cone=t*band/.46f;
-                            float shade=Math.Max(0,1-cone*cone)*Math.Max(0,1-(dy+1)*5.5f);
-                            occlusion=.104f*shade;
-                        }
-                        else if(id<17 || id>=32)
-                        {
-                            occlusion=(1-nz)*.068f;
-                            if(id==5 || id==6 || id==9 || id==13 || id==35)
-                            {
-                                float lip=id==35 ? -.36f : id==13 ? -.42f : id==9 ? -.53f : -.69f;
-                                float f=Math.Min(1,Math.Max(0,1-(dy-lip)*6.2f));
-                                occlusion+=.13f*f*f;
-                            }
-                        }
-                        front[pnt++]=new Sample{X=t*band,Y=dy,Z=z*band,Shade=occlusion,
-                            Nx=nx,Ny=ny,Nz=nz,Offset=at,Color=rgba};
+                        if(mass==0) continue;
+                        half[y]=mass/510f;
+                        highest=Math.Max(highest,Math.Abs(y+.5f-cy)+.5f);
+                        largest=Math.Max(largest,half[y]);
                     }
+                    count=covered;
+                    front=new Pigment[count];
+                    lit=new uint[count];
+                    var shared=MatchingBall(src,count);
+                    if(shared!=null)
+                    {
+                        geometry=shared.geometry;
+                        radius=shared.radius;
+                        ry=shared.ry;
+                        for(int i=0;i<count;i++) front[i].Color=src[geometry[i].Offset];
+                        return;
+                    }
+                    // All costume balls and hood openings have analytical radii. The original
+                    // round-bottom sprout has a flatter base, so retain its authored profile.
+                    bool sprout=id<4 || (id>=17 && id<=24);
+                    if(Math.Abs(largest-54*density*core.Factor)>2.1) sprout=false;
+                    bool round=id>=25;
+                    ry=(float)(density*core.Factor*(round ? 59.5 : sprout ? 50.95 : 46));
+                    if(Math.Abs(highest-ry)>2.8) ry=highest;
+                    float rx=(float)(density*core.Factor*(round ? 59.5 : sprout ? 54 : 49));
+                    if(Math.Abs(largest-rx)>2.8) rx=largest;
+                    radius=new float[h+1];
+                    geometry=new Sample[count];
+                    int pnt=0;
+                    for(int y=0;y<h;y++)
+                    {
+                        float dy=(y+.5f-cy)/ry;
+                        float band=(float)Math.Sqrt(Math.Max(.0001,1-dy*dy));
+                        float r=sprout ? Math.Max(half[y],.001f) : rx*band;
+                        // Radius of the material chart before latitude foreshortening.
+                        radius[y]=sprout && band>.14f ? r/band : rx;
+                        float slope=0;
+                        if(sprout && y>=3 && y<h-3) slope=(half[y+3]-half[y-3])/6;
+                        for(int x=0;x<w;x++)
+                        {
+                            int at=y*w+x;
+                            uint rgba=src[at];
+                            if(rgba<0x01000000) continue;
+                            float t=Math.Max(-1,Math.Min(1,(x+.5f-cx)/r));
+                            float z=(float)Math.Sqrt(Math.Max(0,1-t*t));
+                            float nx=t*band, nz=z*band, ny=dy;
+                            if(sprout)
+                            {
+                                float cos=(float)(1/Math.Sqrt(1+slope*slope));
+                                nx=t*cos; ny=-slope*cos; nz=z*cos;
+                            }
+                            float occlusion=0;
+                            if(sprout)
+                            {
+                                float cone=t*band/.46f;
+                                float shade=Math.Max(0,1-cone*cone)*Math.Max(0,1-(dy+1)*5.5f);
+                                occlusion=.104f*shade;
+                            }
+                            else if(id<17 || id>=32)
+                            {
+                                occlusion=(1-nz)*.068f;
+                                if(id==5 || id==6 || id==9 || id==13 || id==35)
+                                {
+                                    float lip=id==35 ? -.36f : id==13 ? -.42f : id==9 ? -.53f : -.69f;
+                                    float f=Math.Min(1,Math.Max(0,1-(dy-lip)*6.2f));
+                                    occlusion+=.13f*f*f;
+                                }
+                            }
+                            front[pnt].Color=rgba;
+                            geometry[pnt++]=new Sample{X=t*band,Y=dy,Z=z*band,Shade=occlusion,
+                                Nx=nx,Ny=ny,Nz=nz,Offset=at};
+                        }
+                    }
+                    radius[h]=radius[h-1];
                 }
-                count=pnt;radius[h]=radius[h-1];
+                finally { core.Pixels.UnlockBits(bits); }
             }
             public void Dispose()
             {
@@ -331,7 +379,7 @@ namespace Pocket
             // Camera-space soft key, broad fill, grazing rim and a small warm bounce
             // from the ground. The toy carries its print as it rolls, the light stays put.
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            static unsafe uint Shade(Sample* s,float cs,float sn,float floor)
+            static unsafe uint Shade(Sample* s,uint color,float cs,float sn,float floor)
             {
                 float x=s->Nx*cs-s->Ny*sn,y=s->Nx*sn+s->Ny*cs,z=s->Nz;
                 float ndl=.63f*z-.47f*x-.62f*y;
@@ -346,7 +394,7 @@ namespace Pocket
                 float below=y>0 ? y*y:0;
                 float contact=floor*below*below;
                 d-=contact*.076f+s->Shade;
-                return Lit(s->Color,d,spec+rim,below*20f,edge*7+below*3.8f);
+                return Lit(color,d,spec+rim,below*20f,edge*7+below*3.8f);
             }
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             static uint Over(uint color,uint print,float edge)
@@ -359,28 +407,60 @@ namespace Pocket
                 uint b=(uint)((color&255)*inv+(print&255)*light+.5f);
                 return 0xff000000 | r<<16 | g<<8 | b;
             }
-            unsafe void Project(uint* dst,uint* tex,View v,bool relight)
+            readonly int[] uvLeft,uvRight;
+            // A bilinear footprint can touch either row and the next column.
+            unsafe void IndexPrint(uint* p)
+            {
+                for(int y=0;y<fh-1;y++,p+=fw)
+                {
+                    int a=0,b=fw-1;
+                    while(a<=b && (p[a]|p[a+fw])==0) a++;
+                    while(b>=a && (p[b]|p[b+fw])==0) b--;
+                    uvLeft[y]=Math.Max(0,a-1);
+                    uvRight[y]=b<a ? -1 : Math.Min(b+1,fw-1);
+                }
+            }
+            unsafe void Project(uint* dst,uint* tex,View v,bool relight,bool reindex)
             {
                 float cp=(float)v.CosP, sp=(float)v.SinP, cy=(float)v.CosY, sy=(float)v.SinY;
                 float mr=centerY-fy-.5f, mc=centerX-fx-.5f;
                 float row0=centerY-(float)(core.Y*density)-.5f;
                 float cs=(float)Math.Cos(litAngle*Math.PI/180),sn=(float)Math.Sin(litAngle*Math.PI/180);
                 float floor=(float)contact;
-                fixed(Sample* src=front)
+                fixed(Sample* src=geometry)
+                fixed(Pigment* colors=front)
+                fixed(uint* cache=lit)
                 fixed(float* ring=radius)
                 {
-                    Sample* stop=src+count;
-                    if(relight)
-                        for(Sample* s=src;s<stop;s++) s->Lit=Shade(s,cs,sn,floor);
-                    for(Sample* s=src;s<stop;s++)
+#if PAW_RUST
+                    if(NativeProject!=null)
                     {
-                        uint pixel=s->Lit;
+                        var args=new VolumeParams {
+                            count=count,w=w,h=h,fw=fw,fh=fh,
+                            flags=(relight?VolumeParams.Relight:0)|(reindex?VolumeParams.Reindex:0),
+                            cp=cp,sp=sp,cy=cy,sy=sy,mr=mr,mc=mc,row0=row0,ry=ry,
+                            cs=cs,sn=sn,floor=floor
+                        };
+                        fixed(int* left=uvLeft,right=uvRight)
+                            NativeProject(src,colors,cache,ring,left,right,dst,tex,&args);
+                        return;
+                    }
+#endif
+                    if(reindex) IndexPrint(tex);
+                    if(relight)
+                        for(int i=0;i<count;i++) cache[i]=Shade(src+i,colors[i].Color,cs,sn,floor);
+                    for(int i=0;i<count;i++)
+                    {
+                        Sample* s=src+i;
+                        uint pixel=cache[i];
                         // Inverse pitch then yaw. The negative root is the hidden back
                         // of the surface, so its features can never shine through.
                         float y=cp*s->Y-sp*s->Z;
                         float b=mr+y*ry;
-                        if(b>=0 && b<fh-1 && s->Color>=0xff000000)
+                        if(b>=0 && b<fh-1 && colors[i].Color>=0xff000000)
                         {
+                            int line=(int)b;
+                            if(uvRight[line]<0) { dst[s->Offset]=pixel; continue; }
                             float z=sp*s->Y+cp*s->Z;
                             float az=sy*s->X+cy*z;
                             float row=row0+y*ry;
@@ -389,7 +469,7 @@ namespace Pocket
                                 int j=(int)row;
                                 float r=ring[j]+(ring[j+1]-ring[j])*(row-j);
                                 float a=mc+(cy*s->X-sy*z)*r;
-                                if(a>=0 && a<fw-1)
+                                if(a>=uvLeft[line] && a<uvRight[line])
                                 {
                                     uint print=Bilinear(tex,fw,a,b);
                                     if(print>=0x01000000) pixel=Over(pixel,print,s->Nz);
@@ -420,7 +500,7 @@ namespace Pocket
                     try
                     {
                         if(art.Stride!=fw*4 || screen.Stride!=w*4) throw new InvalidDataException("Unexpected texture pitch.");
-                        Project((uint*)screen.Scan0,(uint*)art.Scan0,v,relight);
+                        Project((uint*)screen.Scan0,(uint*)art.Scan0,v,relight,!same);
                     }
                     finally { frame.UnlockBits(screen); }
                 }

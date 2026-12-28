@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "key": "paw.moon-fox",
+  "revision": 1,
+  "template": 16,
+  "name": {
+    "zh": "月影狐",
+    "en": "Moonlit fox"
+  },
+  "scale": 1,
+  "body": {
+    "length": 47,
+    "fluff": 9.8,
+    "bands": 0,
+    "ear": 21,
+    "spread": 0.34,
+    "step": 39,
+    "dash": 92,
+    "drop": 1.2,
+    "cheek": 3.8,
+    "wag": 0.48,
+    "eye": 5.4,
+    "socks": 7,
+    "bounce": 1.4,
+    "nose": 5.55
+  },
+  "palette": {
+    "coat": "#9d807d",
+    "cream": "#fff1dc",
+    "ink": "#382433",
+    "detail": "#4d3244",
+    "inner": "#ec9d96",
+    "iris": "#379a8a",
+    "accent": "#5193b0",
+    "edge": "#543544",
+    "sole": "#543449"
+  },
+  "marks": [
+    [
+      9.3,
+      7.9,
+      2.1,
+      1.18,
+      -0.3,
+      "cream"
+    ]
+  ],
+  "hat": "none",
+  "collar": "scarf",
+  "print": "natural"
+}

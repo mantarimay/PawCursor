@@ -101,27 +101,30 @@ sealed partial class StudioWindow
     {
         if(p.Spot==Partner.Smart)return words.Smart;
         if(p.Spot==Partner.Playful)return words.Play;
+        if(p.Spot==Partner.Classic)return words.Classic;
         return words.Park+" · "+words.Scenes[p.Spot+1];
     }
     void PositionMenu(Graphics g)
     {
-        var box=R(Rx+70,202,479,372);
+        var box=R(Rx+70,141,479,433);
         var shadow=box;shadow.Offset(0,4);
         FillRound(g,shadow,17,Color.FromArgb(38,0,0,0),Color.Transparent,0);
         FillRound(g,box,17,paper,line,1);
         AddZone(box,"none",0);
         float x=box.X+17;
-        Write(g,words.Mode,R(x,211,390,29),15,ink,true,true);
-        for(int i=0;i<2;i++)
+        Write(g,words.Mode,R(x,150,277,29),15,ink,true,true);
+        Btn(g,R(x+296,148,149,32),words.Guard+"  ›","guardPage",0,false,12.5f);
+        for(int i=0;i<3;i++)
         {
-            int spot=i==0?Partner.Smart:Partner.Playful;
+            int spot=i==0?Partner.Smart:i==1?Partner.Playful:Partner.Classic;
+            string title=i==0?words.Smart:i==1?words.Play:words.Classic;
             bool on=Selection.Spot==spot;
-            var r=R(x,249+61*i,445,54);
+            var r=R(x,188+61*i,445,54);
             FillRound(g,r,11,on||IsHover("spot",spot)?peach:soft,on?accent:line,on?1.5f:1);
-            Write(g,i==0?words.Smart:words.Play,R(x+13,r.Top+3,373,24),13,on?accentInk:ink,true,true);
-            Write(g,i==0?words.SmartTip:words.PlayTip,R(x+13,r.Top+26,416,23),12,muted,false,true);
+            Write(g,title,R(x+13,r.Top+3,373,24),13,on?accentInk:ink,true,true);
+            Write(g,i==0?words.SmartTip:i==1?words.PlayTip:words.ClassicTip,R(x+13,r.Top+26,416,23),12,muted,false,true);
             if(on)Check(g,r.Right-21,r.Top+19);
-            AddZone(r,"spot",spot,i==0?words.Smart:words.Play,on);
+            AddZone(r,"spot",spot,title,on);
         }
         Write(g,words.Park,R(x,374,445,25),13,ink,true,true);
         Write(g,words.ParkTip,R(x,398,445,22),12,muted,false,true);
@@ -251,9 +254,21 @@ sealed partial class StudioWindow
         Dot(g,Rx+17,505,3.8f,on?(current.Cooling?accent:green):muted);
         Write(g,status,R(Rx+30,484,Rw-40,42),12.5f,on?accentInk:muted,true,true);
     }
+    void GuardOptions(Graphics g)
+    {
+        int flags=current.PointerPolicy;
+        Write(g,words.Classic,R(Rx,190,Rw,29),15,ink,true,true);
+        Write(g,words.GuardHint,R(Rx,217,Rw,28),12.5f,muted,false,true);
+        Flag(g,251,words.ClearTip,"keepClear",current.KeepClear);
+        Flag(g,303,words.DragGuard,"dragGuard",(flags&1)==0);
+        Flag(g,355,words.MarkTip,"markClick",(flags&8)==0);
+        Write(g,words.TextRegion,R(Rx,410,Rw,30),14,ink,true,true);
+        Bar(g,R(Rx,445,Rw,39),words.TextChoices,(flags&6)/2,"overText",13);
+        Write(g,words.TextHint,R(Rx,489,Rw,36),12.5f,muted,false,true);
+    }
     void Options(Graphics g)
     {
-        Bar(g,R(Rx,139,Rw,39),new[]{words.Basics,words.Focus,words.Smart},settingsTab,"preferences",13);
+        Bar(g,R(Rx,139,Rw,39),new[]{words.Basics,words.Focus,words.Smart,words.Guard},settingsTab,"preferences",13);
         if(settingsTab==0)
         {
 #if PAW_ANIMALS
@@ -275,6 +290,7 @@ sealed partial class StudioWindow
             Write(g,words.AutoApply+"    ·    "+words.TrayTip,R(Rx,508,Rw,32),12.5f,muted,false,true);
         }
         else if(settingsTab==2)PlaceOptions(g);
+        else if(settingsTab==3)GuardOptions(g);
         else
         {
             Flag(g,194,words.Reduce,"reduce",current.Reduce);

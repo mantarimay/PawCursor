@@ -1,16 +1,24 @@
 using System;
+using System.Runtime.CompilerServices;
 
 internal sealed partial class Cat
 {
     static int RGB(int c){return c|unchecked((int)0xff000000);}
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     static int Blend(int a,int b,double f)
     {
         int w=f<=0?0:f>=1?255:(int)(255*f+.5);
-        int iw=255-w;
-        int r=((a>>16&255)*iw+(b>>16&255)*w+127)/255;
-        int g=((a>>8&255)*iw+(b>>8&255)*w+127)/255;
-        int v=((a&255)*iw+(b&255)*w+127)/255;
-        return unchecked((int)0xff000000)|(r<<16)|(g<<8)|v;
+        if(w==0)return RGB(a);
+        if(w==255)return RGB(b);
+        // Spread B, R and G over three 16-bit lanes. With a maximum sum of
+        // 255*255, adding 128 and folding the high byte divides by 255 with
+        // exactly the same rounding as (sum+127)/255 in each channel.
+        const ulong mask=0x00ff00ff00ffUL;
+        ulong left=((uint)a|((ulong)(uint)a<<24))&mask;
+        ulong right=((uint)b|((ulong)(uint)b<<24))&mask;
+        ulong sum=left*(uint)(255-w)+right*(uint)w+0x008000800080UL;
+        ulong color=((sum+((sum>>8)&mask))>>8)&mask;
+        return RGB(unchecked((int)(color|(color>>24))));
     }
     const int Siamese=6, Cow=7, Ragdoll=8, Blue=9, Golden=10, Silver=11;
     static readonly int[] Furs={0x181622,0xff9d49,0xfffdf8,0xfff1d8,0xc8cfd8,0xc0906b,0xf5dfc0,0xfffdf9,0xfffaf2,0x768296,0xffdfb0,0xf7f9fc,0xc94d23,0xfffbf5};
@@ -107,6 +115,7 @@ internal sealed partial class Cat
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     int Velvet(int color,double shade)
     {
         if(shade>0)return velvetHiK==0?color:Blend(color,shadeHi,shade*velvetHiK);
@@ -243,13 +252,9 @@ internal sealed partial class Cat
 #if PAW_ANIMALS
         if((id>=Cloth&&id<=Charm)||(id>=HatCloth&&id<=ButtonFoot))return AccessoryColour(id,shade);
         if(IsWild&&id!=Yarn)return WildPaint(new V(qx,qy,qz),id,shade);
-        if(animal!=null)return AnimalInk(qx,qy,qz,id,shade);
-        if(!originalSkin && id==Trunk)return Velvet(PrintedBody(new V(qx,qy,qz),TrunkCoat(qx,qy,qz)),shade);
-        if(id>=Tail && !originalSkin && (look[5]!=0&&coat!=3 || look.Print==PrintType.Ring || look.Print==PrintType.Tips))
-            return PrintedTail(new V(qx,qy,qz),id-Tail,shade);
 #endif
-        if(id==Trunk)return Velvet(TrunkCoat(qx,qy,qz),shade);
-        if(id>=Tail)return Plume?BrushCoat(qx,qy,qz,id-Tail,shade):Velvet(tailBase[id-Tail],shade);
+        // Cats and ordinary animals share the same head transform. Keep
+        // its hot path independent of the much larger limb shader.
         if(id==Skull)
         {
             double dx=qx-head.x, dy=qy-head.y, dz=qz-head.z;
@@ -258,6 +263,19 @@ internal sealed partial class Cat
             double tz=(dx*face.nose.x+dy*face.nose.y+dz*face.nose.z)*invHead;
             return Mask(tx,ty,tz,shade);
         }
+#if PAW_ANIMALS
+        if(animal!=null)return AnimalInk(qx,qy,qz,id,shade);
+        if(!originalSkin && id==Trunk)return Velvet(PrintedBody(new V(qx,qy,qz),TrunkCoat(qx,qy,qz)),shade);
+        if(id>=Tail && !originalSkin && (look[5]!=0&&coat!=3 || look.Print==PrintType.Ring || look.Print==PrintType.Tips))
+            return PrintedTail(new V(qx,qy,qz),id-Tail,shade);
+#endif
+        if(id==Trunk)return Velvet(TrunkCoat(qx,qy,qz),shade);
+        if(id>=Tail)return Plume?BrushCoat(qx,qy,qz,id-Tail,shade):Velvet(tailBase[id-Tail],shade);
+        return EarOrLimb(qx,qy,qz,id,shade);
+    }
+
+    int EarOrLimb(double qx,double qy,double qz,int id,double shade)
+    {
         if(id==Ear)
         {
             if(Plume)return EarCoat(qx,qy,qz,shade);
@@ -279,6 +297,9 @@ internal sealed partial class Cat
         }
         if(id==Yarn)return YarnPigment(qx,qy,qz,shade);
         // Leg / Tip
+#if PAW_ANIMALS
+        if(originalSkin && id<Tip && (coat==0||coat==2||coat==Blue))return Velvet(fur,shade);
+#endif
         int leg=(id-Leg)&3;
         int lcol=fur;
         V m=mounts[leg], pw=paws[leg];
@@ -368,9 +389,6 @@ internal sealed partial class Cat
 
     int Markings(double tx,double ty,double tz)
     {
-#if PAW_ANIMALS
-        if(animal!=null)return FacePattern(tx,ty,tz);
-#endif
         double x=Math.Abs(tx);
         if(coat==RedPanda)return PandaFace(x,ty,tz);
         if(coat==Cameo)return CameoFace(x,ty,tz);
@@ -478,7 +496,8 @@ internal sealed partial class Cat
     int Mask(double tx,double ty,double tz,double shade)
     {
 #if PAW_ANIMALS
-        int baseColor=Velvet(PrintedFace(tx,ty,tz,Markings(tx,ty,tz)),shade);
+        int tint=animal==null?Markings(tx,ty,tz):FacePattern(tx,ty,tz);
+        int baseColor=Velvet(originalSkin?tint:PrintedFace(tx,ty,tz,tint),shade);
 #else
         int baseColor=Velvet(Markings(tx,ty,tz),shade);
 #endif
