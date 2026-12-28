@@ -59,19 +59,19 @@ void Studio::draw(GtkWidget* area,cairo_t* cr,bool small) {
     cairo_save(cr);
     clip(cr,w,h,small?0:17);
     auto gradient=cairo_pattern_create_linear(0,0,w*.43,h);
-    cairo_pattern_add_color_stop_rgb(gradient,0,.996,.955,.895);
-    cairo_pattern_add_color_stop_rgb(gradient,1,.986,.882,.810);
+    cairo_pattern_add_color_stop_rgb(gradient,0,.31,.30,.34);
+    cairo_pattern_add_color_stop_rgb(gradient,1,.24,.23,.27);
     cairo_set_source(cr,gradient);cairo_paint(cr);
     cairo_pattern_destroy(gradient);
-    cairo_set_source_rgba(cr,1,.998,.965,.46);
+    cairo_set_source_rgba(cr,.48,.47,.51,.5);
     cairo_move_to(cr,0,h*.81);
     cairo_curve_to(cr,w*.36,h*.68,w*.72,h*.87,w,h*.71);
     cairo_line_to(cr,w,h);cairo_line_to(cr,0,h);
     cairo_fill(cr);
-    cairo_set_source_rgba(cr,.925,.525,.283,.48);
+    cairo_set_source_rgba(cr,.72,.39,.25,.34);
     glow(cr,.155*w,.26*h,9);
     glow(cr,.81*w,.185*h,6);
-    cairo_set_source_rgba(cr,1,.996,.95,.95);
+    cairo_set_source_rgba(cr,.78,.76,.80,.62);
     glow(cr,.855*w,.355*h,11);
     glow(cr,.21*w,.165*h,5);
     if(a.picture.front.pixels && (a.request.flags&Stage) && a.preview!=small) {

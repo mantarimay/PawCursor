@@ -11,7 +11,6 @@ License:        LicenseRef-MITNC-1.0 AND LicenseRef-PawCursor-Artwork
 URL:            https://github.com/miniongk/PawCursor
 Requires:       glibc >= 2.35
 Requires:       gtk3
-Requires:       libXfixes
 Requires:       libpulse-simple.so.0()(64bit)
 Requires:       libjson-c.so.5()(64bit)
 Recommends:     gtk-layer-shell

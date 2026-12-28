@@ -157,43 +157,53 @@ string sample_status(App& a) {
 
 void style() {
     const char* theme=R"css(
-      .paw { background: #faf8f4; color: #342f34; font-family: "Inter","Noto Sans CJK SC","Noto Sans",sans-serif; font-size: 14px; }
+      .paw { background: #18181b; color: #f4f4f5; font-family: "Inter","Noto Sans CJK SC","Noto Sans",sans-serif; font-size: 14px; }
       .paw label { color: inherit; }
-      .paw .card { background: #fffefd; border: 1px solid #ece6df; border-radius: 22px; }
-      .paw button { background-image: none; background: #fffefd; box-shadow: none; border: 1px solid #e9e3de;
-                    color: #534a49; text-shadow: none; border-radius: 11px; padding: 5px 11px; min-height: 24px;
+      .paw .card { background: #202024; border: 1px solid #303036; border-radius: 22px; }
+      .paw button { background-image: none; background: #29292f; box-shadow: none; border: 1px solid #3f3f46;
+                    color: #e4e4e7; text-shadow: none; border-radius: 11px; padding: 5px 11px; min-height: 24px;
                     min-width: 16px; font-weight: 500; transition: 120ms ease-out; }
-      .paw button:hover { background: #fff5ed; border-color: #eda880; color: #903c20; }
-      .paw button:active { background: #fce1cd; }
-      .paw button:focus { outline-color: #f89859; outline-width: 1px; }
-      .paw button:disabled { color: #b7afaa; }
+      .paw button:hover { background: #38383f; border-color: #f08a55; color: #ffd1b8; }
+      .paw button:active { background: #473027; }
+      .paw button:focus { outline-color: #f08a55; outline-width: 1px; }
+      .paw button:disabled { color: #71717a; }
       .paw button.tile { padding: 3px 2px; border-radius: 14px; }
-      .paw button.tab, .paw button.subtle { border-color: transparent; background: transparent; color: #796d68; }
+      .paw button.tab, .paw button.subtle { border-color: transparent; background: transparent; color: #a1a1aa; }
       .paw button.tab { font-size: 15px; font-weight: 600; }
-      .paw button.subtle:hover, .paw button.tab:hover { background: #f4ede5; color: #45342e; }
-      .paw button.picked { background: #fff2e6; border-color: #f69458; color: #9e431c; box-shadow: inset 0 0 0 1px #fac29a; }
-      .paw button.tab.picked { background: #403532; color: #ffffff; border-color: #403532; box-shadow: none; }
-      .paw button.primary { background: #cc5126; color: white; border-color: #cc5126; font-size: 16px;
+      .paw button.subtle:hover, .paw button.tab:hover { background: #303036; color: #f4f4f5; }
+      .paw button.picked { background: #3a2820; border-color: #f08a55; color: #ffd1b8; box-shadow: inset 0 0 0 1px #7f472e; }
+      .paw button.tab.picked { background: #3a302d; color: #ffffff; border-color: #55423b; box-shadow: none; }
+      .paw button.primary { background: #c94f25; color: white; border-color: #c94f25; font-size: 16px;
                             font-weight: 700; min-height: 35px; border-radius: 14px; }
-      .paw button.primary:hover { background: #b4431d; border-color: #b4431d; }
-      .paw button.primary:active { background: #973617; }
+      .paw button.primary:hover { background: #e06435; border-color: #e06435; }
+      .paw button.primary:active { background: #a83e1d; }
       .paw button.compact { padding: 3px 6px; font-size: 13px; }
       .paw button.move { font-size: 14px; min-height: 36px; padding: 5px 6px; }
       .paw .brand { font-weight: 800; font-size: 23px; letter-spacing: -0.6px; }
       .paw .heading { font-weight: 700; font-size: 19px; }
       .paw .section { font-weight: 600; font-size: 14px; }
-      .paw .help { color: #716863; font-size: 13px; }
+      .paw .help { color: #a1a1aa; font-size: 13px; }
       .paw .tiny { font-size: 12px; }
-      .paw .meta { font-size: 12px; color: #776c68; font-weight: 500; }
-      .paw .pill { background: #e4f1e9; border-radius: 13px; color: #38634e; padding: 3px 11px; font-size: 12px; font-weight: 600; }
-      .paw .tabs { background: #f5f1ec; padding: 4px; border-radius: 14px; }
-      .paw scale trough { background: #f1e9e4; border: none; min-height: 6px; border-radius: 4px; }
+      .paw .meta { font-size: 12px; color: #a1a1aa; font-weight: 500; }
+      .paw .pill { background: #22352b; border-radius: 13px; color: #b7e4c7; padding: 3px 11px; font-size: 12px; font-weight: 600; }
+      .paw .tabs { background: #29292f; padding: 4px; border-radius: 14px; }
+      .paw scale trough { background: #3f3f46; border: none; min-height: 6px; border-radius: 4px; }
       .paw scale highlight { background: #df7043; border-radius: 4px; }
-      .paw scale slider { border: 1px solid #cf663e; background: #fffaf7; min-width: 15px; min-height: 15px; }
-      .paw checkbutton { color: #534a49; background: transparent; }
-      .paw check { border: 1px solid #afa9a3; background: #ffffff; border-radius: 5px; }
-      .paw check:checked { background: #c0572c; color: #ffffff; border-color: #c0572c; }
-      .paw menuitem { color: #342f34; }
+      .paw scale slider { border: 1px solid #cf663e; background: #e4e4e7; min-width: 15px; min-height: 15px; }
+      .paw checkbutton { color: #e4e4e7; background: transparent; }
+      .paw check { border: 1px solid #71717a; background: #29292f; border-radius: 5px; }
+      .paw check:checked { background: #c0572c; color: #ffffff; border-color: #e5794e; }
+      .paw entry, .paw spinbutton, .paw textview,
+      .paw combobox, .paw combobox button, .paw combobox .view {
+          background-image: none; background-color: #29292f; color: #f4f4f5;
+          border-color: #3f3f46; text-shadow: none;
+      }
+      .paw popover, .paw popover.background, .paw popover contents,
+      .paw menu, .paw .menu, .paw .popup, .paw .popup .view {
+          background-color: #202024; color: #f4f4f5;
+      }
+      .paw menuitem { color: #e4e4e7; }
+      .paw menuitem:hover, .paw .popup .view:selected { background-color: #38383f; color: #ffffff; }
     )css";
     auto css=gtk_css_provider_new();
     GError* error=nullptr;
@@ -1044,7 +1054,7 @@ void Studio::settings(GtkWidget* parent) {
     gtk_widget_add_events(map,GDK_BUTTON_PRESS_MASK);
     g_signal_connect(map,"draw",G_CALLBACK(+[](GtkWidget* w,cairo_t* cr,gpointer v)->gboolean{
         auto& a=static_cast<Studio*>(v)->a;
-        cairo_set_source_rgb(cr,.95,.92,.89); cairo_paint(cr);
+        cairo_set_source_rgb(cr,.25,.25,.29); cairo_paint(cr);
         double x=a.draft.x*gtk_widget_get_allocated_width(w);
         double y=a.draft.y*gtk_widget_get_allocated_height(w);
         if(a.draft.kind==Duo) {
