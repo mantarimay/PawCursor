@@ -182,6 +182,12 @@ namespace PawLinux
         [DllImport("libinput.so.10")]
         private static extern uint libinput_event_gesture_get_finger_count(IntPtr gev);
 
+        [DllImport("libinput.so.10")]
+        private static extern double libinput_event_gesture_get_dx(IntPtr gev);
+
+        [DllImport("libinput.so.10")]
+        private static extern double libinput_event_gesture_get_dy(IntPtr gev);
+
         private const int LIBINPUT_EVENT_DEVICE_ADDED = 1;
         private const int LIBINPUT_EVENT_POINTER_MOTION = 400;
         private const int LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE = 401;
@@ -190,6 +196,7 @@ namespace PawLinux
         private const int LIBINPUT_EVENT_POINTER_SCROLL_WHEEL = 500;
         private const int LIBINPUT_EVENT_POINTER_SCROLL_FINGER = 501;
         private const int LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN = 800;
+        private const int LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE = 801;
         private const int LIBINPUT_EVENT_GESTURE_SWIPE_END = 802;
         private const int LIBINPUT_EVENT_GESTURE_PINCH_BEGIN = 803;
         private const int LIBINPUT_EVENT_GESTURE_PINCH_END = 805;
@@ -355,6 +362,18 @@ namespace PawLinux
                                 if (gesture != IntPtr.Zero)
                                 {
                                     uint fingers = libinput_event_gesture_get_finger_count(gesture);
+                                    if (eventType == LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE && fingers >= 3)
+                                    {
+                                        double dx = libinput_event_gesture_get_dx(gesture);
+                                        double dy = libinput_event_gesture_get_dy(gesture);
+                                        lock (_syncLock)
+                                        {
+                                            _horizontalScrollDelta += dx * 8;
+                                            _verticalScrollDelta += dy * 8;
+                                        }
+                                        if (Debug)
+                                            Console.Error.WriteLine($"PawCursor libinput swipe scroll: {fingers} fingers, {dx:0.##},{dy:0.##}");
+                                    }
                                     if (Debug && fingers >= 2 &&
                                         eventType is LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN or LIBINPUT_EVENT_GESTURE_SWIPE_END or
                                             LIBINPUT_EVENT_GESTURE_PINCH_BEGIN or LIBINPUT_EVENT_GESTURE_PINCH_END or
