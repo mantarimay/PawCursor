@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -8,63 +7,37 @@ namespace PawLinux
 {
     public static unsafe class LibinputTracker
     {
-        private static float _x = 683f;
-        private static float _y = 384f;
-        private static float _width = 1366f;
-        private static float _height = 768f;
+        private static float _x;
+        private static float _y;
+        private static float _width;
+        private static float _height;
         private static bool _initialized = false;
         private static readonly object _syncLock = new object();
 
-        public static (float X, float Y) GetPosition()
+        public static (float X, float Y) GetPosition(float width, float height)
         {
-            if (!_initialized) Initialize();
-            lock (_syncLock) return (_x, _y);
-        }
-
-        public static void Initialize()
-        {
-            if (_initialized) return;
-            _initialized = true;
-
-            ReadNiriOutputSize();
-            _x = _width * 0.5f;
-            _y = _height * 0.5f;
-
-            var worker = new Thread(EventLoop) { IsBackground = true };
-            worker.Start();
-        }
-
-        private static void ReadNiriOutputSize()
-        {
-            try
+            bool start = false;
+            lock (_syncLock)
             {
-                var startInfo = new ProcessStartInfo("niri", "msg outputs")
+                _width = Math.Max(1f, width);
+                _height = Math.Max(1f, height);
+                if (!_initialized)
                 {
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false
-                };
-                using var process = Process.Start(startInfo);
-                string output = process?.StandardOutput.ReadToEnd() ?? string.Empty;
-                process?.WaitForExit();
-
-                foreach (var line in output.Split('\n'))
-                {
-                    var trimmed = line.Trim();
-                    if (trimmed.StartsWith("Logical size:"))
-                    {
-                        var parts = trimmed.Substring("Logical size:".Length).Trim().Split('x');
-                        if (parts.Length == 2 &&
-                            float.TryParse(parts[0].Trim(), out float w) &&
-                            float.TryParse(parts[1].Trim(), out float h))
-                        {
-                            _width = w;
-                            _height = h;
-                            break;
-                        }
-                    }
+                    // Relative libinput events have no compositor cursor-position baseline.
+                    _x = _width * 0.5f;
+                    _y = _height * 0.5f;
+                    _initialized = true;
+                    start = true;
                 }
+                _x = Math.Clamp(_x, 0f, _width);
+                _y = Math.Clamp(_y, 0f, _height);
             }
-            catch { }
+            if (start)
+            {
+                var worker = new Thread(EventLoop) { IsBackground = true, Name = "PawCursor libinput tracker" };
+                worker.Start();
+            }
+            lock (_syncLock) return (_x, _y);
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -101,17 +74,23 @@ namespace PawLinux
         [DllImport("libc", SetLastError = true)]
         private static extern int close(int fd);
 
-        [DllImport("libc")]
+        [DllImport("libc", SetLastError = true)]
         private static extern int poll(ref PollFd fds, ulong nfds, int timeout);
 
         [DllImport("libudev.so.1")]
         private static extern IntPtr udev_new();
+
+        [DllImport("libudev.so.1")]
+        private static extern IntPtr udev_unref(IntPtr udev);
 
         [DllImport("libinput.so.10")]
         private static extern IntPtr libinput_udev_create_context(ref LibinputInterface iface, IntPtr userData, IntPtr udev);
 
         [DllImport("libinput.so.10")]
         private static extern int libinput_udev_assign_seat(IntPtr li, [MarshalAs(UnmanagedType.LPStr)] string seatId);
+
+        [DllImport("libinput.so.10")]
+        private static extern IntPtr libinput_unref(IntPtr li);
 
         [DllImport("libinput.so.10")]
         private static extern int libinput_get_fd(IntPtr li);
@@ -145,59 +124,90 @@ namespace PawLinux
 
         private static void EventLoop()
         {
-            var iface = new LibinputInterface
+            IntPtr udev = IntPtr.Zero;
+            IntPtr li = IntPtr.Zero;
+            try
             {
-                open_restricted = &OpenRestricted,
-                close_restricted = &CloseRestricted
-            };
-
-            IntPtr udev = udev_new();
-            if (udev == IntPtr.Zero) return;
-
-            IntPtr li = libinput_udev_create_context(ref iface, IntPtr.Zero, udev);
-            if (li == IntPtr.Zero) return;
-
-            if (libinput_udev_assign_seat(li, "seat0") != 0) return;
-
-            int fd = libinput_get_fd(li);
-            const int LIBINPUT_EVENT_POINTER_MOTION = 400;
-            const int LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE = 401;
-
-            while (true)
-            {
-                var pfd = new PollFd { fd = fd, events = 1, revents = 0 };
-                poll(ref pfd, 1, -1);
-
-                if (libinput_dispatch(li) != 0) break;
-
-                IntPtr ev;
-                while ((ev = libinput_get_event(li)) != IntPtr.Zero)
+                var iface = new LibinputInterface
                 {
-                    int eventType = libinput_event_get_type(ev);
-                    if (eventType == LIBINPUT_EVENT_POINTER_MOTION)
+                    open_restricted = &OpenRestricted,
+                    close_restricted = &CloseRestricted
+                };
+
+                udev = udev_new();
+                if (udev == IntPtr.Zero)
+                    throw new InvalidOperationException("libudev could not create a context.");
+
+                li = libinput_udev_create_context(ref iface, IntPtr.Zero, udev);
+                if (li == IntPtr.Zero)
+                    throw new InvalidOperationException("libinput could not create a udev context.");
+
+                string seat = Environment.GetEnvironmentVariable("XDG_SEAT");
+                if (string.IsNullOrEmpty(seat)) seat = "seat0";
+                if (libinput_udev_assign_seat(li, seat) != 0)
+                    throw new InvalidOperationException($"libinput could not access seat '{seat}'. Check the session's input-device permissions.");
+
+                int fd = libinput_get_fd(li);
+                if (fd < 0) throw new InvalidOperationException("libinput returned an invalid event descriptor.");
+                const int LIBINPUT_EVENT_POINTER_MOTION = 400;
+                const int LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE = 401;
+
+                while (true)
+                {
+                    var pfd = new PollFd { fd = fd, events = 1, revents = 0 };
+                    int ready = poll(ref pfd, 1, -1);
+                    if (ready < 0)
                     {
-                        IntPtr pev = libinput_event_get_pointer_event(ev);
-                        float dx = (float)libinput_event_pointer_get_dx(pev);
-                        float dy = (float)libinput_event_pointer_get_dy(pev);
-                        lock (_syncLock)
+                        int error = Marshal.GetLastWin32Error();
+                        if (error == 4) continue;
+                        throw new InvalidOperationException($"Polling libinput failed with errno {error}.");
+                    }
+                    if (libinput_dispatch(li) != 0)
+                        throw new InvalidOperationException("libinput could not dispatch pointer events.");
+
+                    IntPtr ev;
+                    while ((ev = libinput_get_event(li)) != IntPtr.Zero)
+                    {
+                        try
                         {
-                            _x = Math.Clamp(_x + dx, 0f, _width);
-                            _y = Math.Clamp(_y + dy, 0f, _height);
+                            int eventType = libinput_event_get_type(ev);
+                            IntPtr pev;
+                            if (eventType == LIBINPUT_EVENT_POINTER_MOTION)
+                            {
+                                pev = libinput_event_get_pointer_event(ev);
+                                float dx = (float)libinput_event_pointer_get_dx(pev);
+                                float dy = (float)libinput_event_pointer_get_dy(pev);
+                                lock (_syncLock)
+                                {
+                                    _x = Math.Clamp(_x + dx, 0f, _width);
+                                    _y = Math.Clamp(_y + dy, 0f, _height);
+                                }
+                            }
+                            else if (eventType == LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE)
+                            {
+                                pev = libinput_event_get_pointer_event(ev);
+                                lock (_syncLock)
+                                {
+                                    _x = (float)libinput_event_pointer_get_absolute_x_transformed(pev, (uint)_width);
+                                    _y = (float)libinput_event_pointer_get_absolute_y_transformed(pev, (uint)_height);
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            libinput_event_destroy(ev);
                         }
                     }
-                    else if (eventType == LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE)
-                    {
-                        IntPtr pev = libinput_event_get_pointer_event(ev);
-                        float ax = (float)libinput_event_pointer_get_absolute_x_transformed(pev, (uint)_width);
-                        float ay = (float)libinput_event_pointer_get_absolute_y_transformed(pev, (uint)_height);
-                        lock (_syncLock)
-                        {
-                            _x = ax;
-                            _y = ay;
-                        }
-                    }
-                    libinput_event_destroy(ev);
                 }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"PawCursor libinput tracker stopped: {ex.Message}");
+            }
+            finally
+            {
+                if (li != IntPtr.Zero) libinput_unref(li);
+                if (udev != IntPtr.Zero) udev_unref(udev);
             }
         }
     }
