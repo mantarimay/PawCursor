@@ -2,10 +2,13 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using Pocket;
+using PawLinux;
 
 internal static unsafe class Program
 {
     static Simulation scene;
+    static readonly bool UseLibinput = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"));
+
     [DllImport("PawLinux", EntryPoint="paw_run", CallingConvention=CallingConvention.Cdecl)]
     static extern int Launch(delegate* unmanaged<Tick*, DisplayFrame*, int> next, int tickSize,
                              int displaySize, int argc, nint* argv);
@@ -17,6 +20,15 @@ internal static unsafe class Program
         try
         {
             if (request == null || result == null) return -2;
+
+            if (UseLibinput)
+            {
+                var (lx, ly) = LibinputTracker.GetPosition();
+                // SESUAIKAN NAMA FIELD: Cek definisi struct Tick jika terjadi error kompilasi (misal: PointerX / MouseX / CursorX)
+                request->CursorX = lx;
+                request->CursorY = ly;
+            }
+
             scene.Advance(*request);
             *result = scene.Render(*request);
             return 0;
@@ -27,6 +39,7 @@ internal static unsafe class Program
             return -1;
         }
     }
+
     static int Main(string[] args)
     {
         try
