@@ -101,7 +101,7 @@ bool App::advance(bool force) {
     down=buttons;
     double interval=picture.rest==2?.055:picture.rest==1?.029:.014;
     const bool poll_libinput=!stage && desk->wayland && env("WAYLAND_DISPLAY") &&
-        !desk->pointer_valid;
+        !desk->pointer_valid && picture.rest==0;
     if(!force && !reset && !changed && !pressed && !wheel && !action && t-last<interval &&
        old.x==xy.x && old.y==xy.y && request.width==w && request.height==h && !poll_libinput)return false;
     old=xy;
