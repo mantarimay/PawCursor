@@ -23,9 +23,14 @@ internal static unsafe class Program
 
             if (UseLibinput && request->Has(Tick.NoPointer))
             {
-                var (lx, ly) = LibinputTracker.GetPosition((float)request->Width, (float)request->Height);
-                request->X = lx;
-                request->Y = ly;
+                var (lx, ly) = LibinputTracker.GetPosition(
+                    (float)request->Width, (float)request->Height, out bool hasPointer);
+                if (hasPointer)
+                {
+                    request->X = lx;
+                    request->Y = ly;
+                    request->Flags &= ~Tick.NoPointer;
+                }
             }
 
             scene.Advance(*request);
