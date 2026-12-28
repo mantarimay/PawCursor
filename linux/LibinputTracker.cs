@@ -12,11 +12,14 @@ namespace PawLinux
         private static float _width;
         private static float _height;
         private static bool _initialized = false;
+        private static bool _hasPosition;
+        private static readonly bool Debug = Environment.GetEnvironmentVariable("PAW_DEBUG") == "1";
         private static readonly object _syncLock = new object();
 
-        public static (float X, float Y) GetPosition(float width, float height)
+        public static (float X, float Y) GetPosition(float width, float height, out bool hasPosition)
         {
             bool start = false;
+            (float X, float Y) position;
             lock (_syncLock)
             {
                 _width = Math.Max(1f, width);
@@ -31,13 +34,15 @@ namespace PawLinux
                 }
                 _x = Math.Clamp(_x, 0f, _width);
                 _y = Math.Clamp(_y, 0f, _height);
+                hasPosition = _hasPosition;
+                position = (_x, _y);
             }
             if (start)
             {
                 var worker = new Thread(EventLoop) { IsBackground = true, Name = "PawCursor libinput tracker" };
                 worker.Start();
             }
-            lock (_syncLock) return (_x, _y);
+            return position;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -59,7 +64,11 @@ namespace PawLinux
         private static int OpenRestricted(IntPtr path, int flags, IntPtr userData)
         {
             int fd = open(path, flags);
-            return fd < 0 ? -Marshal.GetLastWin32Error() : fd;
+            int error = fd < 0 ? Marshal.GetLastWin32Error() : 0;
+            if (Debug)
+                Console.Error.WriteLine($"PawCursor libinput open {Marshal.PtrToStringUTF8(path)}: " +
+                    (fd < 0 ? $"failed (errno {error})" : $"fd {fd}"));
+            return fd < 0 ? -error : fd;
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -146,6 +155,7 @@ namespace PawLinux
                 if (string.IsNullOrEmpty(seat)) seat = "seat0";
                 if (libinput_udev_assign_seat(li, seat) != 0)
                     throw new InvalidOperationException($"libinput could not access seat '{seat}'. Check the session's input-device permissions.");
+                if (Debug) Console.Error.WriteLine($"PawCursor libinput assigned seat {seat}.");
 
                 int fd = libinput_get_fd(li);
                 if (fd < 0) throw new InvalidOperationException("libinput returned an invalid event descriptor.");
@@ -181,7 +191,9 @@ namespace PawLinux
                                 {
                                     _x = Math.Clamp(_x + dx, 0f, _width);
                                     _y = Math.Clamp(_y + dy, 0f, _height);
+                                    _hasPosition = true;
                                 }
+                                LogPosition();
                             }
                             else if (eventType == LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE)
                             {
@@ -190,7 +202,9 @@ namespace PawLinux
                                 {
                                     _x = (float)libinput_event_pointer_get_absolute_x_transformed(pev, (uint)_width);
                                     _y = (float)libinput_event_pointer_get_absolute_y_transformed(pev, (uint)_height);
+                                    _hasPosition = true;
                                 }
+                                LogPosition();
                             }
                         }
                         finally
@@ -198,6 +212,7 @@ namespace PawLinux
                             libinput_event_destroy(ev);
                         }
                     }
+
                 }
             }
             catch (Exception ex)
@@ -209,6 +224,13 @@ namespace PawLinux
                 if (li != IntPtr.Zero) libinput_unref(li);
                 if (udev != IntPtr.Zero) udev_unref(udev);
             }
+        }
+
+        private static void LogPosition()
+        {
+            if (!Debug) return;
+            lock (_syncLock)
+                Console.Error.WriteLine($"PawCursor libinput position: {_x:0.0},{_y:0.0} ({_width:0}x{_height:0})");
         }
     }
 }
