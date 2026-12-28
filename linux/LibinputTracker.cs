@@ -196,6 +196,7 @@ namespace PawLinux
                 const int LIBINPUT_EVENT_POINTER_BUTTON = 402;
                 const int LIBINPUT_EVENT_POINTER_AXIS = 403;
                 const int LIBINPUT_EVENT_POINTER_SCROLL_WHEEL = 500;
+                const int LIBINPUT_EVENT_POINTER_SCROLL_FINGER = 501;
                 const int LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL = 0;
 
                 while (true)
@@ -222,7 +223,8 @@ namespace PawLinux
                                 LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE or
                                 LIBINPUT_EVENT_POINTER_BUTTON or
                                 LIBINPUT_EVENT_POINTER_AXIS or
-                                LIBINPUT_EVENT_POINTER_SCROLL_WHEEL)
+                                LIBINPUT_EVENT_POINTER_SCROLL_WHEEL or
+                                LIBINPUT_EVENT_POINTER_SCROLL_FINGER)
                             {
                                 pev = libinput_event_get_pointer_event(ev);
                                 if (eventType == LIBINPUT_EVENT_POINTER_MOTION)
@@ -256,7 +258,7 @@ namespace PawLinux
                                 else if (eventType == LIBINPUT_EVENT_POINTER_BUTTON)
                                 {
                                     uint code = libinput_event_pointer_get_button(pev);
-                                    int mask = code switch { 272 => 1, 273 => 2, 274 => 4, _ => 0 };
+                                    int mask = code switch { 272 or 330 => 1, 273 => 2, 274 => 4, _ => 0 };
                                     int state = libinput_event_pointer_get_button_state(pev);
                                     if (mask != 0)
                                     {
@@ -281,11 +283,14 @@ namespace PawLinux
                                                 (state == 1 ? "pressed" : "released"));
                                     }
                                 }
-                                else if (eventType is LIBINPUT_EVENT_POINTER_AXIS or LIBINPUT_EVENT_POINTER_SCROLL_WHEEL)
+                                else if (eventType is LIBINPUT_EVENT_POINTER_AXIS or
+                                         LIBINPUT_EVENT_POINTER_SCROLL_WHEEL or
+                                         LIBINPUT_EVENT_POINTER_SCROLL_FINGER)
                                 {
                                     if (libinput_event_pointer_has_axis(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL) != 0)
                                     {
-                                        double value = eventType == LIBINPUT_EVENT_POINTER_SCROLL_WHEEL
+                                        double value = eventType is LIBINPUT_EVENT_POINTER_SCROLL_WHEEL or
+                                            LIBINPUT_EVENT_POINTER_SCROLL_FINGER
                                             ? libinput_event_pointer_get_scroll_value(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL)
                                             : libinput_event_pointer_get_axis_value(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL);
                                         lock (_syncLock) _scrollDelta += value * 8;

@@ -24,19 +24,18 @@ internal static unsafe class Program
             if (UseLibinput && request->Has(Tick.NoPointer))
             {
                 var (lx, ly) = LibinputTracker.GetInput((float)request->Width, (float)request->Height,
-                    out bool hasPointer, out int pressed, out int held, out int scroll, out bool dragging);
+                    out bool hasPointer, out int pressedButtons, out int heldButtons, out int scroll, out bool dragging);
                 if (hasPointer)
                 {
                     request->X = lx;
                     request->Y = ly;
                     request->Flags &= ~Tick.NoPointer;
                 }
-                request->Buttons |= pressed;
+                request->Buttons |= pressedButtons;
                 request->Scroll += scroll;
-                if ((held & 1) != 0) request->Flags |= Tick.Held;
-                else request->Flags &= ~Tick.Held;
-                if (dragging) request->Flags |= Tick.Drag;
-                else request->Flags &= ~Tick.Drag;
+                int inputFlags = (heldButtons & 1) != 0 ? Tick.Held : 0;
+                if (dragging) inputFlags |= Tick.Drag;
+                request->Flags = (request->Flags & ~(Tick.Held | Tick.Drag)) | inputFlags;
             }
 
             scene.Advance(*request);
