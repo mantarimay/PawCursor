@@ -13,10 +13,17 @@ namespace PawLinux
         private static float _height;
         private static bool _initialized = false;
         private static bool _hasPosition;
+        private static int _pressedButtons;
+        private static int _heldButtons;
+        private static double _scrollDelta;
+        private static float _pressX;
+        private static float _pressY;
+        private static bool _dragged;
         private static readonly bool Debug = Environment.GetEnvironmentVariable("PAW_DEBUG") == "1";
         private static readonly object _syncLock = new object();
 
-        public static (float X, float Y) GetPosition(float width, float height, out bool hasPosition)
+        public static (float X, float Y) GetInput(float width, float height, out bool hasPosition,
+            out int pressedButtons, out int heldButtons, out int scroll, out bool dragging)
         {
             bool start = false;
             (float X, float Y) position;
@@ -34,13 +41,23 @@ namespace PawLinux
                 }
                 _x = Math.Clamp(_x, 0f, _width);
                 _y = Math.Clamp(_y, 0f, _height);
-                hasPosition = _hasPosition;
                 position = (_x, _y);
             }
             if (start)
             {
                 var worker = new Thread(EventLoop) { IsBackground = true, Name = "PawCursor libinput tracker" };
                 worker.Start();
+            }
+            lock (_syncLock)
+            {
+                hasPosition = _hasPosition;
+                pressedButtons = _pressedButtons;
+                _pressedButtons = 0;
+                heldButtons = _heldButtons;
+                scroll = (int)Math.Round(_scrollDelta, MidpointRounding.AwayFromZero);
+                _scrollDelta -= scroll;
+                dragging = _dragged;
+                if ((_heldButtons & 1) == 0) _dragged = false;
             }
             return position;
         }
@@ -131,6 +148,21 @@ namespace PawLinux
         [DllImport("libinput.so.10")]
         private static extern double libinput_event_pointer_get_absolute_y_transformed(IntPtr pev, uint height);
 
+        [DllImport("libinput.so.10")]
+        private static extern uint libinput_event_pointer_get_button(IntPtr pev);
+
+        [DllImport("libinput.so.10")]
+        private static extern int libinput_event_pointer_get_button_state(IntPtr pev);
+
+        [DllImport("libinput.so.10")]
+        private static extern int libinput_event_pointer_has_axis(IntPtr pev, int axis);
+
+        [DllImport("libinput.so.10")]
+        private static extern double libinput_event_pointer_get_axis_value(IntPtr pev, int axis);
+
+        [DllImport("libinput.so.10")]
+        private static extern double libinput_event_pointer_get_scroll_value(IntPtr pev, int axis);
+
         private static void EventLoop()
         {
             IntPtr udev = IntPtr.Zero;
@@ -161,6 +193,10 @@ namespace PawLinux
                 if (fd < 0) throw new InvalidOperationException("libinput returned an invalid event descriptor.");
                 const int LIBINPUT_EVENT_POINTER_MOTION = 400;
                 const int LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE = 401;
+                const int LIBINPUT_EVENT_POINTER_BUTTON = 402;
+                const int LIBINPUT_EVENT_POINTER_AXIS = 403;
+                const int LIBINPUT_EVENT_POINTER_SCROLL_WHEEL = 500;
+                const int LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL = 0;
 
                 while (true)
                 {
@@ -182,29 +218,81 @@ namespace PawLinux
                         {
                             int eventType = libinput_event_get_type(ev);
                             IntPtr pev;
-                            if (eventType == LIBINPUT_EVENT_POINTER_MOTION)
+                            if (eventType is LIBINPUT_EVENT_POINTER_MOTION or
+                                LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE or
+                                LIBINPUT_EVENT_POINTER_BUTTON or
+                                LIBINPUT_EVENT_POINTER_AXIS or
+                                LIBINPUT_EVENT_POINTER_SCROLL_WHEEL)
                             {
                                 pev = libinput_event_get_pointer_event(ev);
-                                float dx = (float)libinput_event_pointer_get_dx(pev);
-                                float dy = (float)libinput_event_pointer_get_dy(pev);
-                                lock (_syncLock)
+                                if (eventType == LIBINPUT_EVENT_POINTER_MOTION)
                                 {
-                                    _x = Math.Clamp(_x + dx, 0f, _width);
-                                    _y = Math.Clamp(_y + dy, 0f, _height);
-                                    _hasPosition = true;
+                                    float dx = (float)libinput_event_pointer_get_dx(pev);
+                                    float dy = (float)libinput_event_pointer_get_dy(pev);
+                                    lock (_syncLock)
+                                    {
+                                        _x = Math.Clamp(_x + dx, 0f, _width);
+                                        _y = Math.Clamp(_y + dy, 0f, _height);
+                                        _hasPosition = true;
+                                        float dragX = _x - _pressX, dragY = _y - _pressY;
+                                        if ((_heldButtons & 1) != 0 && dragX * dragX + dragY * dragY > 64)
+                                            _dragged = true;
+                                    }
+                                    LogPosition();
                                 }
-                                LogPosition();
-                            }
-                            else if (eventType == LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE)
-                            {
-                                pev = libinput_event_get_pointer_event(ev);
-                                lock (_syncLock)
+                                else if (eventType == LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE)
                                 {
-                                    _x = (float)libinput_event_pointer_get_absolute_x_transformed(pev, (uint)_width);
-                                    _y = (float)libinput_event_pointer_get_absolute_y_transformed(pev, (uint)_height);
-                                    _hasPosition = true;
+                                    lock (_syncLock)
+                                    {
+                                        _x = (float)libinput_event_pointer_get_absolute_x_transformed(pev, (uint)_width);
+                                        _y = (float)libinput_event_pointer_get_absolute_y_transformed(pev, (uint)_height);
+                                        _hasPosition = true;
+                                        float dragX = _x - _pressX, dragY = _y - _pressY;
+                                        if ((_heldButtons & 1) != 0 && dragX * dragX + dragY * dragY > 64)
+                                            _dragged = true;
+                                    }
+                                    LogPosition();
                                 }
-                                LogPosition();
+                                else if (eventType == LIBINPUT_EVENT_POINTER_BUTTON)
+                                {
+                                    uint code = libinput_event_pointer_get_button(pev);
+                                    int mask = code switch { 272 => 1, 273 => 2, 274 => 4, _ => 0 };
+                                    int state = libinput_event_pointer_get_button_state(pev);
+                                    if (mask != 0)
+                                    {
+                                        lock (_syncLock)
+                                        {
+                                            if (state == 1)
+                                            {
+                                                _pressedButtons |= mask;
+                                                _heldButtons |= mask;
+                                                if (mask == 1)
+                                                {
+                                                    _pressX = _x;
+                                                    _pressY = _y;
+                                                    _dragged = false;
+                                                }
+                                            }
+                                            else if (state == 0)
+                                                _heldButtons &= ~mask;
+                                        }
+                                        if (Debug)
+                                            Console.Error.WriteLine($"PawCursor libinput button {code}: " +
+                                                (state == 1 ? "pressed" : "released"));
+                                    }
+                                }
+                                else if (eventType is LIBINPUT_EVENT_POINTER_AXIS or LIBINPUT_EVENT_POINTER_SCROLL_WHEEL)
+                                {
+                                    if (libinput_event_pointer_has_axis(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL) != 0)
+                                    {
+                                        double value = eventType == LIBINPUT_EVENT_POINTER_SCROLL_WHEEL
+                                            ? libinput_event_pointer_get_scroll_value(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL)
+                                            : libinput_event_pointer_get_axis_value(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL);
+                                        lock (_syncLock) _scrollDelta += value * 8;
+                                        if (Debug)
+                                            Console.Error.WriteLine($"PawCursor libinput scroll: {value:0.##}");
+                                    }
+                                }
                             }
                         }
                         finally
