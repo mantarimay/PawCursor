@@ -21,9 +21,9 @@ internal static unsafe class Program
         {
             if (request == null || result == null) return -2;
 
-            if (UseLibinput)
+            if (UseLibinput && request->Has(Tick.NoPointer))
             {
-                var (lx, ly) = LibinputTracker.GetPosition();
+                var (lx, ly) = LibinputTracker.GetPosition((float)request->Width, (float)request->Height);
                 request->X = lx;
                 request->Y = ly;
             }
