@@ -244,8 +244,6 @@ struct App {
     int pressed=0,wheel=0,action=0,held=0,down=0,frames=0,last_monitor=-1;
     double last=0,last_wheel=0;
     Point pointer{},anchor{},old{};
-    GtkWidget* stage_damage_widget=nullptr;
-    GdkRectangle stage_damage{};
     Frame picture{};
     Tick request{};
     Pick draft;

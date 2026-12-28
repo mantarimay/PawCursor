@@ -62,13 +62,6 @@ void draw_window(GtkWidget* w,Desktop* desktop,int id) {
 }
 void hide_if(GtkWidget* w) { if(w && gtk_widget_get_visible(w))gtk_widget_hide(w); }
 void drop(GtkWidget*& w) { if(w)gtk_widget_destroy(w); w=nullptr; }
-GdkRectangle unite(GdkRectangle a,GdkRectangle b) {
-    if(a.width<=0 || a.height<=0)return b;
-    if(b.width<=0 || b.height<=0)return a;
-    int x=min(a.x,b.x),y=min(a.y,b.y);
-    int right=max(a.x+a.width,b.x+b.width),bottom=max(a.y+a.height,b.y+b.height);
-    return {x,y,right-x,bottom-y};
-}
 void clip_damage(cairo_t* cr) {
     double x,y,right,bottom;
     cairo_clip_extents(cr,&x,&y,&right,&bottom);
@@ -227,21 +220,7 @@ void Desktop::present() {
             mapped_monitor=monitor;
         }
         if(!gtk_widget_get_visible(sheet))gtk_widget_show(sheet);
-        // Invalidate only the union of each frame's old and new bounds.
-        GdkRectangle redraw{};
-        for(int i=0;i<3;++i) {
-            redraw=unite(redraw,unite(damage[i],next[i]));
-            damage[i]=next[i];
-        }
-        if(redraw.width>0 && redraw.height>0) {
-            int width=gtk_widget_get_allocated_width(sheet);
-            int height=gtk_widget_get_allocated_height(sheet);
-            int x=max(0,redraw.x-2),y=max(0,redraw.y-2);
-            int right=min(width,redraw.x+redraw.width+2);
-            int bottom=min(height,redraw.y+redraw.height+2);
-            if(right>x && bottom>y)
-                gtk_widget_queue_draw_area(sheet,x,y,right-x,bottom-y);
-        }
+        gtk_widget_queue_draw(sheet);
         return;
     }
     bool restack=now()-raised>1;
