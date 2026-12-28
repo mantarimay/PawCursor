@@ -3,6 +3,8 @@ name: Linux (Niri libinput)
 on:
   push:
     branches: [ main ]
+    tags:
+      - 'v*'
     paths:
       - 'linux/**'
       - '!linux/**/*.png'
@@ -15,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: paw-linux-${{ github.ref }}
@@ -23,7 +25,7 @@ concurrency:
 
 jobs:
   linux:
-    name: Linux / x64 (RPM Only)
+    name: Linux / x64
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
@@ -48,10 +50,12 @@ jobs:
             libayatana-appindicator3-1 desktop-file-utils \
             rpm rpm2cpio cpio
 
-      - name: Build NativeAOT, GTK and RPM package
+      - name: Build NativeAOT, GTK, portable, Debian and RPM packages
         run: bash linux/build.sh
 
-      - name: Upload RPM distribution
+      # 1. Jika push biasa ke main -> Upload RPM saja (hemat & cepat)
+      - name: Upload RPM artifact (Commit Build)
+        if: "!startsWith(github.ref, 'refs/tags/v')"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pawcursor-niri-rpm
@@ -59,3 +63,21 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+      # 2. Jika push tag v* -> Upload semua paket & buat GitHub Release otomatis
+      - name: Upload all artifacts (Release Build)
+        if: "startsWith(github.ref, 'refs/tags/v')"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x64-niri-all
+          path: linux/bin/packages/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: "startsWith(github.ref, 'refs/tags/v')"
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: linux/bin/packages/*
