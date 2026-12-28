@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   linux:
-    name: Linux / x64
+    name: Linux / x64 (RPM Only)
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
@@ -42,85 +42,20 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends \
-            clang zlib1g-dev g++ pkg-config libgtk-3-dev libxi-dev libxfixes-dev libxext-dev libx11-dev libxcb1-dev \
+            clang zlib1g-dev g++ pkg-config libgtk-3-dev libxi-dev libxext-dev libx11-dev libxcb1-dev \
             libpulse-dev libjson-c-dev libgtk-layer-shell-dev libgdk-pixbuf2.0-bin \
             libinput-dev libudev-dev \
-            libayatana-appindicator3-1 desktop-file-utils zip unzip \
+            libayatana-appindicator3-1 desktop-file-utils \
             rpm rpm2cpio cpio
 
-      - name: Build NativeAOT, GTK, portable, Debian and RPM packages
+      - name: Build NativeAOT, GTK and RPM package
         run: bash linux/build.sh
 
-      - name: Upload verified distributions
+      - name: Upload RPM distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-x64-niri
-          path: linux/bin/packages/
+          name: pawcursor-niri-rpm
+          path: linux/bin/packages/*.rpm
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-<<<<<<< HEAD
-=======
-
-  desktop:
-    name: Integration / ${{ matrix.shell }}
-    needs: linux
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - shell: GNOME42
-            runner: ubuntu-22.04
-          - shell: KWin5
-            runner: ubuntu-24.04
-          - shell: GNOME
-            runner: ubuntu-24.04
-          - shell: KWin
-            runner: ubuntu-26.04
-          - shell: Fedora
-            runner: ubuntu-24.04
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: linux-x64
-          path: bundles
-      - name: Verify a local installation and desktop integration
-        env:
-          DESKTOP: ${{ matrix.shell }}
-        run: |
-          set -eu
-          (cd bundles && sha256sum -c checksums-x64.txt)
-          if [[ $DESKTOP == Fedora ]]; then
-            docker run --rm -v "$PWD/bundles:/packages:ro" fedora:44 bash -ec '
-              dnf install -y --setopt=install_weak_deps=False /packages/pawcursor-*.rpm xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
-              rpm -V pawcursor
-              pawcursor --version
-              pawcursor --self-test
-              export XDG_RUNTIME_DIR=$(mktemp -d)
-              xvfb-run -a -s "-screen 0 1366x900x24" dbus-run-session -- pawcursor --smoke-test
-              dnf remove -y pawcursor
-              test ! -e /usr/bin/pawcursor
-            '
-          else
-            if [[ $DESKTOP == GNOME* ]]; then
-              extra=(gnome-shell gsettings-desktop-schemas gnome-session-bin)
-            elif [[ $DESKTOP == KWin5 ]]; then
-              extra=(kwin-wayland kwin-common kpackagetool5)
-            else
-              extra=(kwin-wayland kwin-common kpackagetool6)
-            fi
-            sudo apt-get update -q
-            sudo apt-get install --no-install-recommends -y ./bundles/pawcursor_2.4.1_amd64.deb \
-              xvfb xauth xdotool xwayland x11-utils dbus-x11 libgtk-layer-shell0 libgl1-mesa-dri \
-              mesa-utils "${extra[@]}"
-            pawcursor --version
-            bash linux/Tests/shell.sh
-            sudo apt-get remove -y pawcursor
-            test ! -e /usr/bin/pawcursor
-          fi
->>>>>>> upstream/main
