@@ -57,6 +57,10 @@ void Studio::events(GtkWidget* area) {
 void Studio::draw(GtkWidget* area,cairo_t* cr,bool small) {
     double w=gtk_widget_get_allocated_width(area),h=gtk_widget_get_allocated_height(area);
     cairo_save(cr);
+    double left,top,right,bottom;
+    cairo_clip_extents(cr,&left,&top,&right,&bottom);
+    cairo_rectangle(cr,left,top,right-left,bottom-top);
+    cairo_clip(cr);
     clip(cr,w,h,small?0:17);
     auto gradient=cairo_pattern_create_linear(0,0,w*.43,h);
     cairo_pattern_add_color_stop_rgb(gradient,0,.31,.30,.34);

@@ -25,12 +25,15 @@ constexpr const char* help=
     "Use --desktop to start your selected partner without opening the studio.\n";
 gboolean tick(gpointer data) {
     auto& a=*static_cast<App*>(data);
+    a.tick_id=0;
     if(a.desk->xd)a.desk->pump_x11();
     if(!a.failed)a.advance();
-    return G_SOURCE_CONTINUE;
+    guint interval=a.picture.rest==2?400:a.picture.rest==1?90:17;
+    if(!a.failed)a.tick_id=g_timeout_add(interval,tick,&a);
+    return G_SOURCE_REMOVE;
 }
 GdkRectangle make_stage_damage(Point position,int width,int height) {
-    constexpr int padding=360;
+    constexpr int padding=160;
     int x=max(0,int(floor(position.x))-padding);
     int y=max(0,int(floor(position.y))-padding);
     int right=min(width,int(ceil(position.x))+padding);
@@ -43,6 +46,14 @@ GdkRectangle unite(GdkRectangle a,GdkRectangle b) {
     int x=min(a.x,b.x),y=min(a.y,b.y);
     int right=max(a.x+a.width,b.x+b.width),bottom=max(a.y+a.height,b.y+b.height);
     return {x,y,right-x,bottom-y};
+}
+bool same_plane(const Plane& a,const Plane& b) {
+    return a.pixels==b.pixels && a.left==b.left && a.top==b.top &&
+        a.width==b.width && a.height==b.height && a.w==b.w && a.h==b.h && a.stride==b.stride;
+}
+bool same_picture(const Frame& a,const Frame& b) {
+    return same_plane(a.front,b.front) && same_plane(a.back,b.back) &&
+        a.alpha==b.alpha && a.holding==b.holding;
 }
 void tray_show(GtkStatusIcon*,gpointer data){static_cast<App*>(data)->open();}
 void tray_popup(GtkStatusIcon* tray,guint n,guint time,gpointer data) {
@@ -114,11 +125,11 @@ bool App::advance(bool force) {
     if(!(buttons&1))drag=false;
     else if(hypot(xy.x-anchor.x,xy.y-anchor.y)>8)drag=true;
     down=buttons;
-    double interval=picture.rest==2?.055:picture.rest==1?.029:.014;
     const bool poll_libinput=!stage && desk->wayland && env("WAYLAND_DISPLAY") &&
         !desk->pointer_valid && picture.rest==0;
-    if(!force && !reset && !changed && !pressed && !wheel && !action && t-last<interval &&
+    if(!force && !reset && !changed && !pressed && !wheel && !action &&
        old.x==xy.x && old.y==xy.y && request.width==w && request.height==h && !poll_libinput)return false;
+    bool moved=old.x!=xy.x || old.y!=xy.y;
     old=xy;
     bool reduce=prefs.reduced && !preview;
     bool grab=drag && prefs.yarn && p.kind==Cats && !reduce;
@@ -166,6 +177,7 @@ bool App::advance(bool force) {
         quit();
         return false;
     }
+    bool frame_changed=!same_picture(picture,f);
     picture=f; request=q; ++frames;
     action=pressed=wheel=0;
     last=t; reset=false;
@@ -187,18 +199,20 @@ bool App::advance(bool force) {
             pet=inside?Point{clamp(xy.x,w*.22,w*.78),clamp(xy.y,h*.64,h*.88)}:
                        Point{w*.5-29.55*zoom,h*.791+11.07*zoom};
         } else pet={w*.5,h*.72};
-        auto current=make_stage_damage({pet.x*sx,pet.y*sy},
-            gtk_widget_get_allocated_width(area),gtk_widget_get_allocated_height(area));
-        if(stage_damage_widget!=area) {
-            stage_damage_widget=area;
-            stage_damage={};
+        if(frame_changed || moved || reset) {
+            auto current=make_stage_damage({pet.x*sx,pet.y*sy},
+                gtk_widget_get_allocated_width(area),gtk_widget_get_allocated_height(area));
+            if(stage_damage_widget!=area) {
+                stage_damage_widget=area;
+                stage_damage={};
+            }
+            auto damage=unite(stage_damage,current);
+            if(damage.width>0 && damage.height>0)
+                gtk_widget_queue_draw_area(area,damage.x,damage.y,damage.width,damage.height);
+            stage_damage=current;
         }
-        auto damage=unite(stage_damage,current);
-        if(damage.width>0 && damage.height>0)
-            gtk_widget_queue_draw_area(area,damage.x,damage.y,damage.width,damage.height);
-        stage_damage=current;
     }
-    else desk->present();
+    else if(frame_changed || moved || reset)desk->present();
     return true;
 }
 void App::open() {
@@ -375,7 +389,7 @@ bool App::init() {
     if(!testing)install_tray();
     started=true;
     g_application_hold(G_APPLICATION(application));
-    tick_id=g_timeout_add(15,tick,this);
+    tick_id=g_timeout_add(17,tick,this);
 #ifdef PAW_PACKS
     pack_timer=g_timeout_add(500,[](gpointer p)->gboolean{
         auto& a=*static_cast<App*>(p);

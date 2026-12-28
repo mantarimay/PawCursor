@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -13,9 +14,10 @@ namespace PawLinux
         private static float _height;
         private static bool _initialized = false;
         private static bool _hasPosition;
-        private static int _pressedButtons;
+        private static readonly Queue<int> _pressQueue = new Queue<int>();
         private static int _heldButtons;
-        private static double _scrollDelta;
+        private static double _verticalScrollDelta;
+        private static double _horizontalScrollDelta;
         private static float _pressX;
         private static float _pressY;
         private static bool _dragged;
@@ -51,11 +53,13 @@ namespace PawLinux
             lock (_syncLock)
             {
                 hasPosition = _hasPosition;
-                pressedButtons = _pressedButtons;
-                _pressedButtons = 0;
+                pressedButtons = _pressQueue.Count == 0 ? 0 : _pressQueue.Dequeue();
                 heldButtons = _heldButtons;
-                scroll = (int)Math.Round(_scrollDelta, MidpointRounding.AwayFromZero);
-                _scrollDelta -= scroll;
+                int vertical = (int)Math.Round(_verticalScrollDelta, MidpointRounding.AwayFromZero);
+                int horizontal = (int)Math.Round(_horizontalScrollDelta, MidpointRounding.AwayFromZero);
+                scroll = Math.Abs(vertical) >= Math.Abs(horizontal) ? vertical : horizontal;
+                _verticalScrollDelta -= vertical;
+                _horizontalScrollDelta -= horizontal;
                 dragging = _dragged;
                 if ((_heldButtons & 1) == 0) _dragged = false;
             }
@@ -131,7 +135,16 @@ namespace PawLinux
         private static extern int libinput_event_get_type(IntPtr ev);
 
         [DllImport("libinput.so.10")]
+        private static extern IntPtr libinput_event_get_device(IntPtr ev);
+
+        [DllImport("libinput.so.10")]
         private static extern void libinput_event_destroy(IntPtr ev);
+
+        [DllImport("libinput.so.10")]
+        private static extern uint libinput_device_config_tap_get_finger_count(IntPtr device);
+
+        [DllImport("libinput.so.10")]
+        private static extern int libinput_device_config_tap_set_enabled(IntPtr device, int enabled);
 
         [DllImport("libinput.so.10")]
         private static extern IntPtr libinput_event_get_pointer_event(IntPtr ev);
@@ -163,6 +176,26 @@ namespace PawLinux
         [DllImport("libinput.so.10")]
         private static extern double libinput_event_pointer_get_scroll_value(IntPtr pev, int axis);
 
+        [DllImport("libinput.so.10")]
+        private static extern IntPtr libinput_event_get_gesture_event(IntPtr ev);
+
+        [DllImport("libinput.so.10")]
+        private static extern uint libinput_event_gesture_get_finger_count(IntPtr gev);
+
+        private const int LIBINPUT_EVENT_DEVICE_ADDED = 1;
+        private const int LIBINPUT_EVENT_POINTER_MOTION = 400;
+        private const int LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE = 401;
+        private const int LIBINPUT_EVENT_POINTER_BUTTON = 402;
+        private const int LIBINPUT_EVENT_POINTER_AXIS = 403;
+        private const int LIBINPUT_EVENT_POINTER_SCROLL_WHEEL = 500;
+        private const int LIBINPUT_EVENT_POINTER_SCROLL_FINGER = 501;
+        private const int LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN = 800;
+        private const int LIBINPUT_EVENT_GESTURE_SWIPE_END = 802;
+        private const int LIBINPUT_EVENT_GESTURE_PINCH_BEGIN = 803;
+        private const int LIBINPUT_EVENT_GESTURE_PINCH_END = 805;
+        private const int LIBINPUT_EVENT_GESTURE_HOLD_BEGIN = 806;
+        private const int LIBINPUT_EVENT_GESTURE_HOLD_END = 807;
+
         private static void EventLoop()
         {
             IntPtr udev = IntPtr.Zero;
@@ -191,13 +224,8 @@ namespace PawLinux
 
                 int fd = libinput_get_fd(li);
                 if (fd < 0) throw new InvalidOperationException("libinput returned an invalid event descriptor.");
-                const int LIBINPUT_EVENT_POINTER_MOTION = 400;
-                const int LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE = 401;
-                const int LIBINPUT_EVENT_POINTER_BUTTON = 402;
-                const int LIBINPUT_EVENT_POINTER_AXIS = 403;
-                const int LIBINPUT_EVENT_POINTER_SCROLL_WHEEL = 500;
-                const int LIBINPUT_EVENT_POINTER_SCROLL_FINGER = 501;
                 const int LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL = 0;
+                const int LIBINPUT_POINTER_AXIS_SCROLL_HORIZONTAL = 1;
 
                 while (true)
                 {
@@ -218,6 +246,19 @@ namespace PawLinux
                         try
                         {
                             int eventType = libinput_event_get_type(ev);
+                            if (eventType == LIBINPUT_EVENT_DEVICE_ADDED)
+                            {
+                                IntPtr device = libinput_event_get_device(ev);
+                                if (device != IntPtr.Zero &&
+                                    libinput_device_config_tap_get_finger_count(device) > 0)
+                                {
+                                    int status = libinput_device_config_tap_set_enabled(device, 1);
+                                    if (Debug)
+                                        Console.Error.WriteLine(status == 0
+                                            ? "PawCursor libinput enabled touchpad tapping."
+                                            : $"PawCursor libinput could not enable touchpad tapping (status {status}).");
+                                }
+                            }
                             IntPtr pev;
                             if (eventType is LIBINPUT_EVENT_POINTER_MOTION or
                                 LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE or
@@ -266,7 +307,7 @@ namespace PawLinux
                                         {
                                             if (state == 1)
                                             {
-                                                _pressedButtons |= mask;
+                                                _pressQueue.Enqueue(mask);
                                                 _heldButtons |= mask;
                                                 if (mask == 1)
                                                 {
@@ -287,16 +328,38 @@ namespace PawLinux
                                          LIBINPUT_EVENT_POINTER_SCROLL_WHEEL or
                                          LIBINPUT_EVENT_POINTER_SCROLL_FINGER)
                                 {
-                                    if (libinput_event_pointer_has_axis(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL) != 0)
+                                    for (int axis = LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL;
+                                         axis <= LIBINPUT_POINTER_AXIS_SCROLL_HORIZONTAL; axis++)
                                     {
+                                        if (libinput_event_pointer_has_axis(pev, axis) == 0)
+                                            continue;
                                         double value = eventType is LIBINPUT_EVENT_POINTER_SCROLL_WHEEL or
                                             LIBINPUT_EVENT_POINTER_SCROLL_FINGER
-                                            ? libinput_event_pointer_get_scroll_value(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL)
-                                            : libinput_event_pointer_get_axis_value(pev, LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL);
-                                        lock (_syncLock) _scrollDelta += value * 8;
+                                            ? libinput_event_pointer_get_scroll_value(pev, axis)
+                                            : libinput_event_pointer_get_axis_value(pev, axis);
+                                        lock (_syncLock)
+                                        {
+                                            if (axis == LIBINPUT_POINTER_AXIS_SCROLL_VERTICAL)
+                                                _verticalScrollDelta += value * 8;
+                                            else
+                                                _horizontalScrollDelta += value * 8;
+                                        }
                                         if (Debug)
-                                            Console.Error.WriteLine($"PawCursor libinput scroll: {value:0.##}");
+                                            Console.Error.WriteLine($"PawCursor libinput scroll axis {axis}: {value:0.##}");
                                     }
+                                }
+                            }
+                            else if (eventType is >= LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN and <= LIBINPUT_EVENT_GESTURE_HOLD_END)
+                            {
+                                IntPtr gesture = libinput_event_get_gesture_event(ev);
+                                if (gesture != IntPtr.Zero)
+                                {
+                                    uint fingers = libinput_event_gesture_get_finger_count(gesture);
+                                    if (Debug && fingers >= 2 &&
+                                        eventType is LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN or LIBINPUT_EVENT_GESTURE_SWIPE_END or
+                                            LIBINPUT_EVENT_GESTURE_PINCH_BEGIN or LIBINPUT_EVENT_GESTURE_PINCH_END or
+                                            LIBINPUT_EVENT_GESTURE_HOLD_BEGIN or LIBINPUT_EVENT_GESTURE_HOLD_END)
+                                        Console.Error.WriteLine($"PawCursor libinput gesture {eventType}: {fingers} fingers.");
                                 }
                             }
                         }
