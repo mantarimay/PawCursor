@@ -24,9 +24,8 @@ internal static unsafe class Program
             if (UseLibinput)
             {
                 var (lx, ly) = LibinputTracker.GetPosition();
-                // SESUAIKAN NAMA FIELD: Cek definisi struct Tick jika terjadi error kompilasi (misal: PointerX / MouseX / CursorX)
-                request->CursorX = lx;
-                request->CursorY = ly;
+                request->X = lx;
+                request->Y = ly;
             }
 
             scene.Advance(*request);
