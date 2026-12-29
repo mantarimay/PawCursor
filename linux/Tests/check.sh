@@ -24,7 +24,9 @@ dpkgarch=$(dpkg --print-architecture)
 file=pawcursor_2.4.1_$dpkgarch.deb
 dpkg-deb --info "$file"
 dpkg-deb -x "$file" "$temp/deb"
-test "$(readlink "$temp/deb/usr/bin/pawcursor")" = /opt/pawcursor/PawCursor
+test -x "$temp/deb/usr/bin/pawcursor"
+grep -Fxq '#!/bin/sh' "$temp/deb/usr/bin/pawcursor"
+grep -Fxq 'exec /opt/pawcursor/PawCursor "$@"' "$temp/deb/usr/bin/pawcursor"
 desktop-file-validate "$temp/deb/usr/share/applications/io.github.miniongk.PawCursor.desktop"
 if [[ $dpkgarch = amd64 ]]; then arch=x64; else arch=arm64; fi
 sha256sum -c "checksums-$arch.txt"
@@ -38,7 +40,9 @@ mkdir "$temp/rpm"
 rpm2cpio "$rpmfile" | (cd "$temp/rpm" && cpio -id --quiet)
 test -x "$temp/rpm/opt/pawcursor/PawCursor"
 test -s "$temp/rpm/opt/pawcursor/resources/AppIcon.png"
-test "$(readlink "$temp/rpm/usr/bin/pawcursor")" = /opt/pawcursor/PawCursor
+test -x "$temp/rpm/usr/bin/pawcursor"
+grep -Fxq '#!/bin/sh' "$temp/rpm/usr/bin/pawcursor"
+grep -Fxq 'exec /opt/pawcursor/PawCursor "$@"' "$temp/rpm/usr/bin/pawcursor"
 diff -qr --no-dereference "$temp/rpm" "$temp/deb"
 "$temp/rpm/opt/pawcursor/PawCursor" --version
 export PAW_QA_ROOT="$qa" PAW_BIN="$temp/$bundle/PawCursor" PAW_BASE="$base"
