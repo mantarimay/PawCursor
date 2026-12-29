@@ -36,6 +36,9 @@ rpm -K "$rpmfile"
 rpm -qpR "$rpmfile"
 mkdir "$temp/rpm"
 rpm2cpio "$rpmfile" | (cd "$temp/rpm" && cpio -id --quiet)
+test -x "$temp/rpm/opt/pawcursor/PawCursor"
+test -s "$temp/rpm/opt/pawcursor/resources/AppIcon.png"
+test "$(readlink "$temp/rpm/usr/bin/pawcursor")" = /opt/pawcursor/PawCursor
 diff -qr --no-dereference "$temp/rpm" "$temp/deb"
 "$temp/rpm/opt/pawcursor/PawCursor" --version
 export PAW_QA_ROOT="$qa" PAW_BIN="$temp/$bundle/PawCursor" PAW_BASE="$base"
