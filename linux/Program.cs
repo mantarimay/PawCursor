@@ -105,7 +105,9 @@ internal static unsafe class Program
             var argv = new nint[args.Length + 2];
             try
             {
-                argv[0] = Marshal.StringToCoTaskMemUTF8(Environment.ProcessPath ?? "pawcursor");
+                string processPath = Environment.ProcessPath ?? "pawcursor";
+                string executablePath = File.ResolveLinkTarget(processPath, true)?.FullName ?? processPath;
+                argv[0] = Marshal.StringToCoTaskMemUTF8(executablePath);
                 for (int i=0; i<args.Length; ++i)
                     argv[i+1] = Marshal.StringToCoTaskMemUTF8(args[i]);
                 fixed (nint* ptr=argv)
