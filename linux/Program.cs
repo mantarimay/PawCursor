@@ -38,18 +38,27 @@ internal static unsafe class Program
         {
             if (request == null || result == null) return -2;
 
-            if (UseLibinput && request->Has(Tick.NoPointer))
+            if (UseLibinput)
             {
-                var (lx, ly) = LibinputTracker.GetInput((float)request->Width, (float)request->Height,
-                    out bool hasPointer, out int pressedButtons, out int heldButtons, out int scroll, out bool dragging);
+                bool hasCompositorPos = !request->Has(Tick.NoPointer);
+                var (lx, ly) = LibinputTracker.GetInput(
+                    (float)request->Width,
+                    (float)request->Height,
+                    hasCompositorPos,
+                    (float)request->X,
+                    (float)request->Y,
+                    out bool hasPointer,
+                    out int pressedButtons,
+                    out int heldButtons,
+                    out int scroll,
+                    out bool dragging);
+
                 if (hasPointer)
                 {
                     request->X = lx;
                     request->Y = ly;
-                }
-                // A held click can arrive before libinput has seen pointer motion.
-                if (hasPointer || (heldButtons & 1) != 0)
                     request->Flags &= ~Tick.NoPointer;
+                }
                 request->Buttons |= pressedButtons;
                 request->Scroll += scroll;
                 int inputFlags = (heldButtons & 1) != 0 ? Tick.Held : 0;
