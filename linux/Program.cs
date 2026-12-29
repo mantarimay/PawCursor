@@ -38,23 +38,11 @@ internal static unsafe class Program
         {
             if (request == null || result == null) return -2;
 
-            if (UseLibinput)
+            if (UseLibinput && request->Has(Tick.NoPointer))
             {
-                bool noPointer = request->Has(Tick.NoPointer);
-                var (lx, ly) = LibinputTracker.GetInput(
-                    (float)request->Width,
-                    (float)request->Height,
-                    !noPointer,
-                    (float)request->X,
-                    (float)request->Y,
-                    out bool hasPointer,
-                    out int pressedButtons,
-                    out int heldButtons,
-                    out int scroll,
-                    out bool dragging);
-
-                // Only overwrite X/Y when compositor did not supply a pointer position (identical to original behavior)
-                if (noPointer && hasPointer)
+                var (lx, ly) = LibinputTracker.GetInput((float)request->Width, (float)request->Height,
+                    out bool hasPointer, out int pressedButtons, out int heldButtons, out int scroll, out bool dragging);
+                if (hasPointer)
                 {
                     request->X = lx;
                     request->Y = ly;
