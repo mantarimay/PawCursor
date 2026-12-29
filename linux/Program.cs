@@ -46,8 +46,10 @@ internal static unsafe class Program
                 {
                     request->X = lx;
                     request->Y = ly;
-                    request->Flags &= ~Tick.NoPointer;
                 }
+                // A held click can arrive before libinput has seen pointer motion.
+                if (hasPointer || (heldButtons & 1) != 0)
+                    request->Flags &= ~Tick.NoPointer;
                 request->Buttons |= pressedButtons;
                 request->Scroll += scroll;
                 int inputFlags = (heldButtons & 1) != 0 ? Tick.Held : 0;
