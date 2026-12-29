@@ -154,8 +154,8 @@ bool App::advance(bool force) {
         quit();
         return false;
     }
-    // Keep native accessories aligned when managed Wayland input supplies the pointer.
-    xy={q.x,q.y};
+    // Keep native accessories and C++ pointer state aligned when managed Wayland input supplies the pointer.
+    pointer=xy={q.x,q.y};
     old=xy;
     picture=f; request=q; ++frames;
     action=pressed=wheel=0;
@@ -167,7 +167,8 @@ bool App::advance(bool force) {
 #endif
     // The managed renderer can recycle the clip on its next call.
     picture.wav=nullptr;
-    bool can_point=stage?inside:(desk->pointer_valid && f.alpha>0 && !menu_open);
+    bool has_pointer=desk->pointer_valid || !(q.flags&NoPointer);
+    bool can_point=stage?inside:(has_pointer && f.alpha>0 && !menu_open);
     desk->accessory(xy,can_point?(f.holding?3:id):0);
     if(stage) {
         gtk_widget_queue_draw(area);
