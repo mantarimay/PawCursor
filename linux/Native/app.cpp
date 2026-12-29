@@ -100,8 +100,10 @@ bool App::advance(bool force) {
     else if(hypot(xy.x-anchor.x,xy.y-anchor.y)>8)drag=true;
     down=buttons;
     double interval=picture.rest==2?.4:picture.rest==1?.09:.017;
+    // Keep Program.Next polling libinput while idle: it starts and drains the
+    // managed event tracker, which is the fallback when Wayland has no relay.
     const bool poll_libinput=!stage && desk->wayland && env("WAYLAND_DISPLAY") &&
-        !desk->pointer_valid && picture.rest==0;
+        !desk->pointer_valid;
     if(!force && !reset && !changed && !pressed && !wheel && !action &&
        t-last<interval && old.x==xy.x && old.y==xy.y && request.width==w && request.height==h &&
        !poll_libinput)return false;
