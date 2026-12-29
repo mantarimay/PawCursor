@@ -21,16 +21,12 @@ namespace PawLinux
         private static float _pressX;
         private static float _pressY;
         private static bool _dragged;
-        private const float DragStartDistance = 3f;
-        private static float _lastCompX = float.NaN;
-        private static float _lastCompY = float.NaN;
+        private const float DragStartDistance = 8f;
         private static readonly bool Debug = Environment.GetEnvironmentVariable("PAW_DEBUG") == "1";
         private static readonly object _syncLock = new object();
 
-        public static (float X, float Y) GetInput(
-            float width, float height,
-            bool hasCompositorPos, float compX, float compY,
-            out bool hasPosition, out int pressedButtons, out int heldButtons, out int scroll, out bool dragging)
+        public static (float X, float Y) GetInput(float width, float height, out bool hasPosition,
+            out int pressedButtons, out int heldButtons, out int scroll, out bool dragging)
         {
             bool start = false;
             (float X, float Y) position;
@@ -40,22 +36,11 @@ namespace PawLinux
                 _height = Math.Max(1f, height);
                 if (!_initialized)
                 {
-                    _x = hasCompositorPos ? compX : _width * 0.5f;
-                    _y = hasCompositorPos ? compY : _height * 0.5f;
+                    // Relative libinput events have no compositor cursor-position baseline.
+                    _x = _width * 0.5f;
+                    _y = _height * 0.5f;
                     _initialized = true;
                     start = true;
-                }
-                else if (hasCompositorPos && (compX != _lastCompX || compY != _lastCompY))
-                {
-                    // Sync with real compositor pointer position whenever XWayland/GDK reports movement
-                    _x = compX;
-                    _y = compY;
-                    _hasPosition = true;
-                }
-                if (hasCompositorPos)
-                {
-                    _lastCompX = compX;
-                    _lastCompY = compY;
                 }
                 _x = Math.Clamp(_x, 0f, _width);
                 _y = Math.Clamp(_y, 0f, _height);
@@ -68,7 +53,7 @@ namespace PawLinux
             }
             lock (_syncLock)
             {
-                hasPosition = _hasPosition || hasCompositorPos;
+                hasPosition = _hasPosition;
                 pressedButtons = _pressQueue.Count == 0 ? 0 : _pressQueue.Dequeue();
                 heldButtons = _heldButtons;
                 int vertical = (int)Math.Round(_verticalScrollDelta, MidpointRounding.AwayFromZero);

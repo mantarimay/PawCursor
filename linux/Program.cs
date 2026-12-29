@@ -38,21 +38,10 @@ internal static unsafe class Program
         {
             if (request == null || result == null) return -2;
 
-            if (UseLibinput)
+            if (UseLibinput && request->Has(Tick.NoPointer))
             {
-                bool hasCompositorPos = !request->Has(Tick.NoPointer);
-                var (lx, ly) = LibinputTracker.GetInput(
-                    (float)request->Width,
-                    (float)request->Height,
-                    hasCompositorPos,
-                    (float)request->X,
-                    (float)request->Y,
-                    out bool hasPointer,
-                    out int pressedButtons,
-                    out int heldButtons,
-                    out int scroll,
-                    out bool dragging);
-
+                var (lx, ly) = LibinputTracker.GetInput((float)request->Width, (float)request->Height,
+                    out bool hasPointer, out int pressedButtons, out int heldButtons, out int scroll, out bool dragging);
                 if (hasPointer)
                 {
                     request->X = lx;
@@ -63,7 +52,11 @@ internal static unsafe class Program
                 request->Scroll += scroll;
                 int inputFlags = (heldButtons & 1) != 0 ? Tick.Held : 0;
                 if (dragging) inputFlags |= Tick.Drag;
-                request->Flags = (request->Flags & ~(Tick.Held | Tick.Drag | Tick.Grab)) | inputFlags;
+                request->Flags = (request->Flags & ~(Tick.Held | Tick.Drag)) | inputFlags;
+                request->Flags &= ~Tick.Grab;
+                if (dragging && request->Kind == 0 && request->Has(Tick.YarnEnabled) &&
+                    !request->Has(Tick.Reduce))
+                    request->Flags |= Tick.Grab;
             }
 
             scene.Advance(*request);
