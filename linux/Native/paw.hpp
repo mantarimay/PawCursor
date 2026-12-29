@@ -42,6 +42,11 @@ struct Plane {
     double left,top,width,height;
     int w,h,stride;
 };
+struct CachedSurface {
+    cairo_surface_t* surface=nullptr;
+    unsigned char* pixels=nullptr;
+    int w=0,h=0,stride=0;
+};
 struct Frame {
     Plane front,back;
     double alpha;
@@ -361,6 +366,9 @@ struct Desktop {
     GdkMonitor* mapped_monitor=nullptr;
     double raised=0;
     GdkRectangle damage[3]{};
+    CachedSurface front_surface,back_surface;
+    Point layer_origin{};
+    int layer_width=0,layer_height=0;
     Point toy_origin{};
     int toy_width=0,toy_height=0;
     bool init();
@@ -373,6 +381,7 @@ struct Desktop {
     bool sample(Pick p,Point& local,int& down,int& display);
     void present();
     void paint(cairo_t* cr,int part);
+    void blit_cached(cairo_t* cr,const Plane& p,double x,double y,double alpha,CachedSurface& cache);
     void paint_toy(cairo_t* cr,Point origin);
     void accessory(Point p,int id);
     void input_x11();

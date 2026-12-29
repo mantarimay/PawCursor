@@ -15,6 +15,7 @@ struct Layers {
     LAYER(set_monitor);
     LAYER(set_layer);
     LAYER(set_anchor);
+    LAYER(set_margin);
     LAYER(set_exclusive_zone);
     LAYER(set_keyboard_mode);
 #undef LAYER
@@ -27,6 +28,7 @@ struct Layers {
         LOAD(set_monitor);
         LOAD(set_layer);
         LOAD(set_anchor);
+        LOAD(set_margin);
         LOAD(set_exclusive_zone);
         LOAD(set_keyboard_mode);
         LOAD(is_supported);
@@ -105,6 +107,10 @@ void Desktop::clear() {
     if(iface)g_dbus_node_info_unref(iface);
     for(auto& w:planes)drop(w);
     drop(sheet);
+    for(auto cache:{&front_surface,&back_surface}) {
+        if(cache->surface)cairo_surface_destroy(cache->surface);
+        *cache={};
+    }
 }
 void image(cairo_t* cr,GdkPixbuf* b,double x,double y,double size) {
     if(!b)return;
@@ -130,6 +136,28 @@ void blit(cairo_t* cr,const Plane& p,double x,double y,double alpha) {
     cairo_paint_with_alpha(cr,alpha);
     cairo_restore(cr);
     cairo_surface_destroy(surface);
+}
+void Desktop::blit_cached(cairo_t* cr,const Plane& p,double x,double y,double alpha,CachedSurface& cache) {
+    if(!p.pixels || p.w<=0 || p.h<=0)return;
+    if(!cache.surface || cache.pixels!=p.pixels || cache.w!=p.w ||
+       cache.h!=p.h || cache.stride!=p.stride) {
+        if(cache.surface)cairo_surface_destroy(cache.surface);
+        cache={};
+        cache.surface=cairo_image_surface_create_for_data(p.pixels,CAIRO_FORMAT_ARGB32,p.w,p.h,p.stride);
+        cache.pixels=p.pixels;
+        cache.w=p.w;
+        cache.h=p.h;
+        cache.stride=p.stride;
+    }
+    cairo_surface_mark_dirty(cache.surface);
+    cairo_save(cr);
+    cairo_rectangle(cr,x,y,p.width,p.height);
+    cairo_clip(cr);
+    cairo_translate(cr,x,y);
+    cairo_scale(cr,p.width/p.w,p.height/p.h);
+    cairo_set_source_surface(cr,cache.surface,0,0);
+    cairo_paint_with_alpha(cr,alpha);
+    cairo_restore(cr);
 }
 void Desktop::accessory(Point p,int id) {
     toy=id;
@@ -182,12 +210,14 @@ void Desktop::paint(cairo_t* cr,int part) {
     cairo_set_operator(cr,CAIRO_OPERATOR_OVER);
     auto& f=a.picture;
     if(part<0) {
-        blit(cr,f.back,f.back.left,f.back.top,f.alpha);
-        blit(cr,f.front,f.front.left,f.front.top,f.alpha);
+        cairo_translate(cr,-layer_origin.x,-layer_origin.y);
+        blit_cached(cr,f.back,f.back.left,f.back.top,f.alpha,back_surface);
+        blit_cached(cr,f.front,f.front.left,f.front.top,f.alpha,front_surface);
         paint_toy(cr,{});
     } else if(part<2) {
         auto& p=part==0?f.back:f.front;
-        blit(cr,p,p.left-floor(p.left),p.top-floor(p.top),f.alpha);
+        blit_cached(cr,p,p.left-floor(p.left),p.top-floor(p.top),f.alpha,
+                    part==0?back_surface:front_surface);
     } else paint_toy(cr,toy_origin);
     cairo_restore(cr);
 }
@@ -199,6 +229,30 @@ void Desktop::present() {
     GdkRectangle next[]={rectangle(a.picture.back),rectangle(a.picture.front),
         toy?GdkRectangle{int(toy_origin.x),int(toy_origin.y),toy_width,toy_height}:GdkRectangle{}};
     if(layer) {
+        double left=a.picture.front.left,top=a.picture.front.top;
+        double right=left+a.picture.front.width,bottom=top+a.picture.front.height;
+        auto include=[&](const Plane& p) {
+            if(!p.pixels)return;
+            left=min(left,p.left);
+            top=min(top,p.top);
+            right=max(right,p.left+p.width);
+            bottom=max(bottom,p.top+p.height);
+        };
+        include(a.picture.back);
+        if(toy) {
+            left=min(left,toy_origin.x);
+            top=min(top,toy_origin.y);
+            right=max(right,toy_origin.x+toy_width);
+            bottom=max(bottom,toy_origin.y+toy_height);
+        }
+        constexpr int padding=8;
+        int x=int(floor(left))-padding,y=int(floor(top))-padding;
+        int width=max(1,int(ceil(right))-x+padding);
+        int height=max(1,int(ceil(bottom))-y+padding);
+        width=min(width,max(1,bounds.width));
+        height=min(height,max(1,bounds.height));
+        x=clamp(x,0,max(0,bounds.width-width));
+        y=clamp(y,0,max(0,bounds.height-height));
         if(sheet && mapped_monitor!=monitor)drop(sheet);
         if(!sheet) {
             sheet=gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -209,8 +263,11 @@ void Desktop::present() {
             shell.set_layer(w,GTK_LAYER_SHELL_LAYER_TOP);
             shell.set_keyboard_mode(w,GTK_LAYER_SHELL_KEYBOARD_MODE_NONE);
             for(auto edge:{GTK_LAYER_SHELL_EDGE_LEFT,GTK_LAYER_SHELL_EDGE_RIGHT,
-                           GTK_LAYER_SHELL_EDGE_TOP,GTK_LAYER_SHELL_EDGE_BOTTOM})shell.set_anchor(w,edge,TRUE);
+                           GTK_LAYER_SHELL_EDGE_TOP,GTK_LAYER_SHELL_EDGE_BOTTOM})
+                shell.set_anchor(w,edge,edge==GTK_LAYER_SHELL_EDGE_LEFT || edge==GTK_LAYER_SHELL_EDGE_TOP);
             shell.set_exclusive_zone(w,-1);
+            gtk_widget_set_size_request(sheet,width,height);
+            gtk_window_set_default_size(w,width,height);
             transparent(sheet);
             draw_window(sheet,this,-1);
             // A hot-unplug can close a layer surface before our next tick.
@@ -219,6 +276,15 @@ void Desktop::present() {
             }),this);
             mapped_monitor=monitor;
         }
+        if(layer_width!=width || layer_height!=height) {
+            gtk_widget_set_size_request(sheet,width,height);
+            gtk_window_resize(GTK_WINDOW(sheet),width,height);
+            layer_width=width;
+            layer_height=height;
+        }
+        shell.set_margin(GTK_WINDOW(sheet),GTK_LAYER_SHELL_EDGE_LEFT,x);
+        shell.set_margin(GTK_WINDOW(sheet),GTK_LAYER_SHELL_EDGE_TOP,y);
+        layer_origin={double(x),double(y)};
         if(!gtk_widget_get_visible(sheet))gtk_widget_show(sheet);
         gtk_widget_queue_draw(sheet);
         return;
