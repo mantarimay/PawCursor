@@ -91,6 +91,7 @@ namespace System.Drawing
         internal SKBitmap Native { get; }
         internal int Width => Native.Width;
         internal int Height => Native.Height;
+        public Size Size => new(Width, Height);
         internal PixelFormat PixelFormat => PixelFormat.Format32bppPArgb;
         internal nint Pixels => Native.GetPixels();
         internal static SKImageInfo Info(int w, int h) =>
