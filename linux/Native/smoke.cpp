@@ -238,6 +238,10 @@ void run(App& a,int step) {
         expect(a,!a.prefs.find_space && !a.prefs.reduced && a.prefs.distance==0,"private by default");
         expect(a,!d.wayland || !d.can_sample(),"no capture in Wayland or XWayland");
         expect(a,int(a.res.styles.size())==a.res.size(Cats)+38 && a.res.groups.size()>=14,"group and style coverage");
+        auto lynx=a.res.styles.find(6);
+        expect(a,lynx!=a.res.styles.end() &&
+               std::find(lynx->second.patterns.begin(),lynx->second.patterns.end(),17)!=lynx->second.patterns.end() &&
+               *a.word("prints",17),"Lynx Point style and label");
         snapshot(a,ui.win,"partners");
         legacy_settings(a);
         for(int id=0;id<a.res.size(Cats);id++){

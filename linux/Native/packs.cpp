@@ -28,17 +28,26 @@ bool PackKeys::valid(const string& value) {
     return first!="base" && first!="builtin" && first!="core" && first!="system" &&
            segment(first) && segment(value.substr(dot+1));
 }
-bool PackKeys::parse(json_object* table,int total) {
+bool PackKeys::parse(json_object* table,int total,string* error) {
     keys.clear();
-    if(total<count[Cats] || total>256)return false;
-    if(!table)return total==count[Cats];
+    if(error)error->clear();
+    auto invalid=[error](const string& path,const string& expected) {
+        if(error)*error="invalid or missing key '"+path+"' (expected "+expected+")";
+        return false;
+    };
+    if(total<count[Cats] || total>256)
+        return invalid("locales[0].cat","an array with a count between 89 and 256");
+    if(!table)return total==count[Cats] || invalid("packKeys","a mapping for every added cat ID");
     if(!json_object_is_type(table,json_type_object) ||
-       int(json_object_object_length(table))!=total-count[Cats])return false;
+       int(json_object_object_length(table))!=total-count[Cats])
+        return invalid("packKeys","an object with one entry per added cat ID");
     for(int i=count[Cats];i<total;i++){
         auto item=get(table,to_string(i).c_str());
-        if(!json_object_is_type(item,json_type_string))return false;
+        string path="packKeys."+to_string(i);
+        if(!json_object_is_type(item,json_type_string))return invalid(path,"a string pack key");
         string name=str(item);
-        if(int(name.size())!=json_object_get_string_len(item) || !valid(name) || id(name)>=0)return false;
+        if(int(name.size())!=json_object_get_string_len(item) || !valid(name) || id(name)>=0)
+            return invalid(path,"a unique valid pack key");
         keys.push_back(std::move(name));
     }
     return true;

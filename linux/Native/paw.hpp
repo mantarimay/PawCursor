@@ -104,7 +104,7 @@ struct PackKeys {
     string key(int id) const;
     int remap(int id,const PackKeys& next) const;
     static bool valid(const string& key);
-    bool parse(json_object* table,int total);
+    bool parse(json_object* table,int total,string* error=nullptr);
 };
 struct Resources;
 #endif
@@ -170,7 +170,7 @@ struct Resources {
 #endif
     ~Resources();
     bool init(string dir,Settings &s);
-    bool load_catalog(Settings &s);
+    bool load_catalog(Settings &s,string* error=nullptr);
     void bind(Settings& s) const;
     GdkPixbuf* thumb(Pick p) const { return p.kind==Duo?nullptr:thumbs[p.kind][p.index]; }
     bool custom(const string& path, const string& save_to={});
