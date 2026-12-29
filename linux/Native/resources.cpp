@@ -268,10 +268,25 @@ void Resources::bind(Settings& s) const {
 }
 bool Resources::init(string dir,Settings& s) {
     root=dir+"/";
-    catalog=json_object_from_file((root+"Catalog.json").c_str());
-    if(!catalog || !load_catalog(s))return false;
+    string catalog_path=root+"Catalog.json";
+    if(!g_file_test(catalog_path.c_str(),G_FILE_TEST_IS_REGULAR)) {
+        g_printerr("PawCursor: missing required resource '%s'.\n",catalog_path.c_str());
+        return false;
+    }
+    catalog=json_object_from_file(catalog_path.c_str());
+    if(!catalog) {
+        g_printerr("PawCursor: cannot read or parse resource '%s'.\n",catalog_path.c_str());
+        return false;
+    }
+    if(!load_catalog(s)) {
+        g_printerr("PawCursor: invalid resource catalog '%s'.\n",catalog_path.c_str());
+        return false;
+    }
     icon=png(root+"AppIcon.png",128);
-    if(!icon)return false;
+    if(!icon) {
+        g_printerr("PawCursor: missing, unreadable, or invalid image resource '%sAppIcon.png'.\n",root.c_str());
+        return false;
+    }
     for (int k=0;k<3;k++)for(int i=0;i<size(k);i++){
         auto path=root+"partner-"+to_string(k)+"-"+to_string(Pick{k,i}.art())+".png";
         auto b=png(path,152);
@@ -279,8 +294,12 @@ bool Resources::init(string dir,Settings& s) {
         thumbs[k].push_back(b);
     }
     for(int i=0;i<6;i++){
-        toys[i]=png(root+"toy-"+to_string(i)+".png",128);
-        if(!toys[i])return false;
+        auto path=root+"toy-"+to_string(i)+".png";
+        toys[i]=png(path,128);
+        if(!toys[i]) {
+            g_printerr("PawCursor: missing, unreadable, or invalid image resource '%s'.\n",path.c_str());
+            return false;
+        }
     }
     if(!s.dir.empty() && !custom(s.dir+"/toy.png") && s.toy==6)s.toy=0;
     return true;

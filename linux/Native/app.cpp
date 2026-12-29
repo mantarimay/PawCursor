@@ -318,8 +318,13 @@ bool App::init() {
 #ifndef PAW_PACKS
     prefs.load(testing?qa+"/settings":string(g_get_user_config_dir())+"/pawcursor");
 #endif
-    if(!res.init(dir+"/resources",prefs) || !audio.init(res)) {
-        g_printerr("PawCursor: keep the resources directory beside the program.\n");
+    if(!res.init(dir+"/resources",prefs)) {
+        g_printerr("PawCursor: failed to initialize resources at '%s' beside executable '%s'.\n",
+                   (dir+"/resources").c_str(),exe.c_str());
+        return false;
+    }
+    if(!audio.init(res)) {
+        g_printerr("PawCursor: failed to initialize sounds from '%s'.\n",res.root.c_str());
         return false;
     }
 #ifdef PAW_PACKS

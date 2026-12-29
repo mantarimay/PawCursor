@@ -21,8 +21,9 @@ transparent desktop overlays where supported, and a companion window.
 See /opt/pawcursor/NOTICE.txt for artwork attribution and permissions.
 
 %install
-mkdir -p "%{buildroot}"
-cp -a "%{layout}/opt" "%{layout}/usr" "%{buildroot}/"
+mkdir -p "%{buildroot}/opt/pawcursor" "%{buildroot}/usr"
+cp -a "%{layout}/opt/pawcursor/." "%{buildroot}/opt/pawcursor/"
+cp -a "%{layout}/usr/." "%{buildroot}/usr/"
 
 %files
 /opt/pawcursor

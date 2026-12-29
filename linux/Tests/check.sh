@@ -24,6 +24,18 @@ dpkgarch=$(dpkg --print-architecture)
 file=pawcursor_2.4.1_$dpkgarch.deb
 dpkg-deb --info "$file"
 dpkg-deb -x "$file" "$temp/deb"
+check_bundle() {
+    local root=$1
+    test -x "$root/PawCursor"
+    test -s "$root/resources/Catalog.json"
+    test -s "$root/resources/AppIcon.png"
+    test -s "$root/resources/partner-0-0.png"
+    find "$root/resources" -maxdepth 1 -type f -name '*.wav' -print -quit | grep -q .
+    for pack in animals.pawbase effects.pawbase pocket.pawbase portraits.pawbase voices.pawbase; do
+        test -s "$root/Content/$pack"
+    done
+}
+check_bundle "$temp/deb/opt/pawcursor"
 test -x "$temp/deb/usr/bin/pawcursor"
 grep -Fxq '#!/bin/sh' "$temp/deb/usr/bin/pawcursor"
 grep -Fxq 'exec /opt/pawcursor/PawCursor "$@"' "$temp/deb/usr/bin/pawcursor"
@@ -38,8 +50,7 @@ rpm -K "$rpmfile"
 rpm -qpR "$rpmfile"
 mkdir "$temp/rpm"
 rpm2cpio "$rpmfile" | (cd "$temp/rpm" && cpio -id --quiet)
-test -x "$temp/rpm/opt/pawcursor/PawCursor"
-test -s "$temp/rpm/opt/pawcursor/resources/AppIcon.png"
+check_bundle "$temp/rpm/opt/pawcursor"
 test -x "$temp/rpm/usr/bin/pawcursor"
 grep -Fxq '#!/bin/sh' "$temp/rpm/usr/bin/pawcursor"
 grep -Fxq 'exec /opt/pawcursor/PawCursor "$@"' "$temp/rpm/usr/bin/pawcursor"
