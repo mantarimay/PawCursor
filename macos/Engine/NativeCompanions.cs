@@ -12,10 +12,19 @@ using System.Threading;
 // resources, not executable content, and is never reused for another launch.
 internal sealed class NativeCompanions : IDisposable
 {
+    static string ExecutableDirectory()
+    {
+        if(!OperatingSystem.IsLinux())return AppContext.BaseDirectory;
+        string processPath=Environment.ProcessPath;
+        if(string.IsNullOrEmpty(processPath))return AppContext.BaseDirectory;
+        string executable=File.ResolveLinkTarget(processPath,true)?.FullName ?? processPath;
+        return Path.GetDirectoryName(Path.GetFullPath(executable));
+    }
+
     internal static readonly string ContentRoot=OperatingSystem.IsMacOS() &&
         Directory.Exists(Path.Combine(AppContext.BaseDirectory,"..","Resources","Content"))
         ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..","Resources","Content"))
-        : Path.Combine(AppContext.BaseDirectory,"Content");
+        : Path.Combine(ExecutableDirectory(),"Content");
     internal static IntPtr Module(string stem)
     {
         // These two filenames are part of the engine, not the pack format.

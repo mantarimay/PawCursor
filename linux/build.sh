@@ -61,6 +61,7 @@ gnome_package legacy metadata-42.json pawcursor-gnome42
 tar -czf "$out/$base.tar.gz" --owner=0 --group=0 -C "$scratch" "$base"
 pkg="$scratch/deb"
 mkdir -p "$pkg"/{DEBIAN,opt,usr/bin,usr/share/applications,usr/share/icons/hicolor/256x256/apps,usr/share/doc/pawcursor}
+# Keep the portable bundle intact: DEB and RPM both package this same tree.
 mv "$bundle" "$pkg/opt/pawcursor"
 cat > "$pkg/usr/bin/pawcursor" <<'EOF'
 #!/bin/sh
@@ -68,7 +69,13 @@ exec /opt/pawcursor/PawCursor "$@"
 EOF
 chmod 755 "$pkg/usr/bin/pawcursor"
 test -x "$pkg/opt/pawcursor/PawCursor"
+test -s "$pkg/opt/pawcursor/resources/Catalog.json"
 test -s "$pkg/opt/pawcursor/resources/AppIcon.png"
+test -s "$pkg/opt/pawcursor/resources/partner-0-0.png"
+find "$pkg/opt/pawcursor/resources" -maxdepth 1 -type f -name '*.wav' -print -quit | grep -q .
+for pack in animals.pawbase effects.pawbase pocket.pawbase portraits.pawbase voices.pawbase; do
+    test -s "$pkg/opt/pawcursor/Content/$pack"
+done
 grep -Fxq '#!/bin/sh' "$pkg/usr/bin/pawcursor"
 grep -Fxq 'exec /opt/pawcursor/PawCursor "$@"' "$pkg/usr/bin/pawcursor"
 cat ../LICENSE ../NOTICE.txt > "$pkg/usr/share/doc/pawcursor/copyright"

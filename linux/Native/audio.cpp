@@ -105,14 +105,24 @@ Sound::Sound():impl(new Impl){}
 Sound::~Sound()=default;
 bool Sound::init(Resources& art) {
     auto names=get(art.catalog,"sounds");
-    if(!names || json_object_array_length(names)!=16)return false;
+    if(!names || json_object_array_length(names)!=16) {
+        g_printerr("PawCursor: missing or invalid sounds list in resource catalog '%sCatalog.json'.\n",
+                   art.root.c_str());
+        return false;
+    }
     for(int i=0;i<16;i++) {
         auto path=art.root+str(at(names,i))+".wav";
-        gchar* data=nullptr;gsize n=0;
-        bool ok=g_file_get_contents(path.c_str(),&data,&n,nullptr) &&
-            decode(reinterpret_cast<uint8_t*>(data),n,impl->clips[i]);
+        gchar* data=nullptr;gsize n=0;GError* error=nullptr;
+        bool read=g_file_get_contents(path.c_str(),&data,&n,&error);
+        bool ok=read && decode(reinterpret_cast<uint8_t*>(data),n,impl->clips[i]);
         g_free(data);
-        if(!ok){g_warning("Cannot decode %s",path.c_str());return false;}
+        if(!ok) {
+            if(error)g_printerr("PawCursor: cannot read sound resource '%s': %s\n",path.c_str(),error->message);
+            else g_printerr("PawCursor: cannot decode sound resource '%s'.\n",path.c_str());
+            g_clear_error(&error);
+            return false;
+        }
+        g_clear_error(&error);
     }
     impl->worker=std::thread([this]{impl->run();});
     return true;
