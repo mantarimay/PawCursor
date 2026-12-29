@@ -63,6 +63,9 @@ pkg="$scratch/deb"
 mkdir -p "$pkg"/{DEBIAN,opt,usr/bin,usr/share/applications,usr/share/icons/hicolor/256x256/apps,usr/share/doc/pawcursor}
 mv "$bundle" "$pkg/opt/pawcursor"
 ln -s /opt/pawcursor/PawCursor "$pkg/usr/bin/pawcursor"
+test -x "$pkg/opt/pawcursor/PawCursor"
+test -s "$pkg/opt/pawcursor/resources/AppIcon.png"
+test "$(readlink "$pkg/usr/bin/pawcursor")" = /opt/pawcursor/PawCursor
 cat ../LICENSE ../NOTICE.txt > "$pkg/usr/share/doc/pawcursor/copyright"
 install -m644 io.github.miniongk.PawCursor.desktop "$pkg/usr/share/applications/"
 gdk-pixbuf-thumbnailer -s 256 "$pkg/opt/pawcursor/resources/AppIcon.png" \
