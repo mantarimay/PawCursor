@@ -107,7 +107,6 @@ bool App::advance(bool force) {
     if(!force && !reset && !changed && !pressed && !wheel && !action &&
        t-last<interval && old.x==xy.x && old.y==xy.y && request.width==w && request.height==h &&
        !poll_libinput)return false;
-    old=xy;
     bool reduce=prefs.reduced && !preview;
     bool grab=drag && prefs.yarn && p.kind==Cats && !reduce;
     bool sample=!stage && !testing && prefs.find_space && !reduce && p.spot==-1 && desk->can_sample();
@@ -155,6 +154,9 @@ bool App::advance(bool force) {
         quit();
         return false;
     }
+    // Keep native accessories aligned when managed Wayland input supplies the pointer.
+    xy={q.x,q.y};
+    old=xy;
     picture=f; request=q; ++frames;
     action=pressed=wheel=0;
     last=t; reset=false;

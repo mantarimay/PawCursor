@@ -307,6 +307,11 @@ namespace Pocket
                     if(f.directHit)target=pointer;
                 }
             }
+            if(f.grab && !f.tether)
+            {
+                f.tether=true;
+                f.reach=Pursuit.Radius;
+            }
             f.allowPet=pet;
             f.pointerSpeed=speed*scale/u;
             f.gazeX=pointer.X-work.Left;

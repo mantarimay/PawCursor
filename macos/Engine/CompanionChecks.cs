@@ -56,7 +56,10 @@ internal static class CompanionChecks
         sim.Advance(q);
         q.Buttons=0;
         q.Flags=Tick.Held|Tick.YarnEnabled|Tick.Grab|Tick.Drag;
+        var start=sim.Foot;
         for(int i=0;i<20;i++){q.X+=5;sim.Advance(q);}
+        if(guard==0)Require(Math.Abs(sim.Foot.X-start.X)>8,
+            "companion follows held drag");
         Require(sim.Render(q).Holding==(guard==0?1:0),"Smart yarn guard "+guard);
         q.Flags=0;
         sim.Advance(q);
