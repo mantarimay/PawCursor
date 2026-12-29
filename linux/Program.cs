@@ -53,6 +53,10 @@ internal static unsafe class Program
                 int inputFlags = (heldButtons & 1) != 0 ? Tick.Held : 0;
                 if (dragging) inputFlags |= Tick.Drag;
                 request->Flags = (request->Flags & ~(Tick.Held | Tick.Drag)) | inputFlags;
+                request->Flags &= ~Tick.Grab;
+                if (dragging && request->Kind == 0 && request->Has(Tick.YarnEnabled) &&
+                    !request->Has(Tick.Reduce))
+                    request->Flags |= Tick.Grab;
             }
 
             scene.Advance(*request);
