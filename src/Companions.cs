@@ -50,6 +50,7 @@ internal sealed class Companions
         Duet.Watching=play.Watching;
         if(fall)
         {
+            Duet.Clockwise=play.Clockwise;
             Duet.Tumble=true;
             if(Sound!=null)Sound(Cue.Dizzy);
         }

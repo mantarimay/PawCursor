@@ -11,9 +11,9 @@ Let a calico chase your cursor, give a red fox a beret, or keep a hamster in the
 
 [简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English**
 
-**[Windows 2.4.1 installer](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Windows-x64.msi) · [Portable ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-win-x64.zip) · [macOS 2.4.1 DMG](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-macOS-Universal.dmg) · [Mac guide](macos/README.md) · [Linux 2.4.1 downloads & guide](linux/README.md#linux-quick-start)**
+**[Windows 2.4.2 installer](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-2.4.2-Windows-x64.msi) · [Portable ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-win-x64.zip) · [macOS 2.4.2 DMG](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-2.4.2-macOS-Universal.dmg) · [Mac guide](macos/README.md) · [Linux 2.4.2 downloads & guide](linux/README.md#linux-quick-start)**
 
-[Releases](https://github.com/miniongk/PawCursor/releases) · [Gitee downloads](https://gitee.com/miniongk/PawCursor/releases/tag/v2.4.1) · [See Studio](docs/studio-friends-en.png) · [Feedback](https://github.com/miniongk/PawCursor/issues)
+[Releases](https://github.com/miniongk/PawCursor/releases) · [Gitee downloads](https://gitee.com/miniongk/PawCursor/releases/tag/v2.4.2) · [See Studio](docs/studio-friends-en.png) · [Feedback](https://github.com/miniongk/PawCursor/issues)
 
 </div>
 
@@ -45,7 +45,7 @@ Pick a companion in [Friends](docs/studio-friends-en.png) and move your pointer 
 
 Select the [current mode](docs/studio-mode-en.png) at the bottom of **Friends** to switch modes.
 
-- **Classic (2.4.1)** keeps your companion close to the pointer. Your kitten changes sides as you turn, faces you when you pause, and swats toward the spot you click.
+- **Classic** keeps your companion close to the pointer. Your kitten changes sides as you turn, faces you when you pause, and swats toward the spot you click.
 - **Smart** gives you room to work. Your kitten waits while you select text and swats when you release a click. Flick the pointer away and stop to coax the kitten into a running pounce.
 - **Playful** lets your companion run after the pointer. Try scrolling continuously or circling the kitten to see if it gets dizzy.
 - **Rest in place** gives your companion a corner to blink and nap in. Choose **Place freely** to pick a spot anywhere on screen.
@@ -60,34 +60,38 @@ Select the [current mode](docs/studio-mode-en.png) at the bottom of **Friends** 
 
 Choose a group and a preset in **Friends**. Edit individual [markings](docs/studio-pattern-en.png), then try [scarves and hats](docs/studio-wear-en.png). Check the side and back views before saving. Prefer a softer edge? Turn off **Body outline** in Settings.
 
+**[Three Siamese looks](docs/siamese-patterns.png)**　Choose the Siamese kitten and open its coat options to try the built-in **Lynx Point**. For **Star Point**, check for companion updates from the tray or menu bar, approve **Siamese coats**, then select it in the same panel. Your original coat and saved outfits stay available.
+
+Starting with 2.4.2, **Add a companion** also accepts [signed coat packs](tools/runtime/patterns/README.md). You can install new markings that use the existing drawing rules without reinstalling the app.
+
 Want to make a companion of your own? See the [local authoring guide in Chinese](tools/animals/README.md).
 
 ## Download and get started
 
-**Windows 10/11 x64** · 2.4.1 · Installer or portable ZIP
+**Windows 10/11 x64** · 2.4.2 · Installer or portable ZIP
 
-1. Run the [Windows installer](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Windows-x64.msi) and open PawCursor from the desktop. For the [portable ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-win-x64.zip), extract the whole folder and run `PawCursor.exe` with the DLLs and `Content` next to it.
+1. Run the [Windows installer](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-2.4.2-Windows-x64.msi) and open PawCursor from the desktop. For the [portable ZIP](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-win-x64.zip), extract the whole folder and run `PawCursor.exe` with the DLLs and `Content` next to it.
 2. Press <kbd>Alt</kbd> + <kbd>P</kbd> to open or hide Studio.
 3. Choose a preset in **Friends**. Try it in the preview on the left. Press <kbd>Enter</kbd> to apply it or <kbd>Esc</kbd> to keep your current companion.
 
 On the desktop, clicks pass through companions to the app underneath. Try moves in Studio’s preview to avoid clicking other windows.
 
-**macOS 14 or later** · 2.4.1 · Universal for Apple silicon and Intel · Offline
+**macOS 14 or later** · 2.4.2 · Universal for Apple silicon and Intel · Offline
 
-Open the [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-macOS-Universal.dmg) and drag PawCursor to Applications. Press <kbd>⌥</kbd> + <kbd>P</kbd> or use the menu bar paw to open Studio. Option-click acts as a middle click.
+Open the [DMG](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-2.4.2-macOS-Universal.dmg) and drag PawCursor to Applications. Press <kbd>⌥</kbd> + <kbd>P</kbd> or use the menu bar paw to open Studio. Option-click acts as a middle click.
 
 The Mac build is ad hoc signed and has not been notarized by Apple. Read [Apple’s guidance](https://support.apple.com/en-us/102445) before opening. See the [Mac Studio preview](docs/studio-mac.png).
 
-**Linux** · 2.4.1 · x64 and ARM64 · Offline
+**Linux** · 2.4.2 · x64 and ARM64 · Offline
 
-- x64 (`x86_64`) · [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor_2.4.1_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor-2.4.1-1.x86_64.rpm)
-- ARM64 (`aarch64`) · [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor_2.4.1_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor-2.4.1-1.aarch64.rpm)
+- x64 (`x86_64`) · [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/pawcursor_2.4.2_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-2.4.2-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/pawcursor-2.4.2-1.x86_64.rpm)
+- ARM64 (`aarch64`) · [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/pawcursor_2.4.2_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-2.4.2-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/pawcursor-2.4.2-1.aarch64.rpm)
 
 Choose a partner, select **Use on desktop** and launch PawCursor again to reopen Studio. X11 supports desktop-wide tracking and click-through. On Wayland you can use the interactive window or an overlay where supported. Tracking across apps requires desktop integration. [Installation and extensions](linux/README.md#linux-quick-start) · [Linux Studio preview](docs/linux-studio-en.png)
 
 ## App and companion updates
 
-On 2.3 or earlier, quit PawCursor from the tray and install 2.4.1 manually once. On 2.4.0, right-click the tray paw and check for an app update.
+On 2.3 or earlier, quit PawCursor from the tray and install 2.4.2 manually once. On 2.4.0 or 2.4.1, right-click the tray paw and check for an app update.
 
 If the window title says **Runtime Lab**, you are using the preview channel. Run the MSI above to install the stable app or open **PawCursor** if it is already installed. The two editions store preferences separately.
 
@@ -116,7 +120,7 @@ On macOS and Linux, check for updates in **Settings**. X11 recognizes named text
 - **No sound?** Click the [volume indicator](docs/studio-volume-en.png) in the top-right corner of the preview. Animals have distinct sounds and share a volume control. Bubu, Balls and Duo each have their own. Check the selected group, **Mute all**, **Pause** and the Windows volume mixer. The figures nap quietly.
 - **Screen sharing.** Enable **Hide companions in screen captures** to hide the desktop overlay and pointer trail. Support varies by Windows version and capture tool. Try a short recording before sharing your screen.
 - **Preferences.** Confirm changes to your companion, size and position. Volume, cursor and language settings take effect immediately. Studio supports English, Simplified Chinese, Traditional Chinese, Japanese and Korean.
-- **Upgrading.** Quit the running copy from the tray before starting 2.4.1. The release uses your saved preferences in `%LOCALAPPDATA%\PawCursorFusion`. Earlier kernel previews use a separate settings folder.
+- **Upgrading.** Quit the running copy from the tray before starting 2.4.2. The release uses your saved preferences in `%LOCALAPPDATA%\PawCursorFusion`. Earlier kernel previews use a separate settings folder.
 
 </details>
 

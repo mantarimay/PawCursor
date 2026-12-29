@@ -78,7 +78,7 @@ static NSPopUpButton *popup(NSView *page, NSRect rect, NSString *label, NSArray<
 #else
         NSString *version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
 #endif
-        window.title=[NSString stringWithFormat:@"PawCursor   ·   %@",version ?: @"2.4.1"];
+        window.title=[NSString stringWithFormat:@"PawCursor   ·   %@",version ?: @"2.4.2"];
         _remembered=[NSMutableDictionary dictionary];
 #ifdef PAW_PACKS
         _rememberedPacks=[NSMutableDictionary dictionary];

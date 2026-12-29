@@ -291,12 +291,14 @@ bool Resources::load_catalog(Settings& s,string* error) {
             if(!json_object_is_type(value,json_type_int))
                 return invalid(prefix+"patterns["+to_string(n)+"]","an integer pattern index");
             int pattern=json_object_get_int(value);
-            if(pattern<0 || pattern>17 || pattern==5)
+            if(pattern<0 || pattern>113 || pattern==5 ||
+               (pattern==17 && id!=6) || (pattern>=18 && (pattern-18)/8!=id))
                 return invalid(prefix+"patterns["+to_string(n)+"]","a supported pattern index");
-            if(pattern==17)for(int locale_id=0;locale_id<items(locales);locale_id++){
-                auto label=at(get(at(locales,locale_id),"prints"),17);
-                if(!json_object_is_type(label,json_type_string) || !*str(label))
-                    return invalid("locales["+to_string(locale_id)+"].prints[17]","a non-empty Lynx Point label");
+            for(int j=0;j<items(locales);j++){
+                auto labels=get(at(locales,j),"prints");
+                if(pattern>=items(labels) || !json_object_is_type(at(labels,pattern),json_type_string) ||
+                   !json_object_get_string_len(at(labels,pattern)))
+                    return invalid("locales["+to_string(j)+"].prints["+to_string(pattern)+"]","a non-empty label for the pattern");
             }
             style.patterns.push_back(pattern);
         }
@@ -314,6 +316,11 @@ void Resources::bind(Settings& s) const {
     // the renderer as an unchecked pattern, part, or transparent colour.
     for(auto it=s.looks.begin();it!=s.looks.end();){
         auto style=styles.find(it->first);
+        int code=it->second[0];
+        if(style!=styles.end() && code>=18 && code<=113 && (code-18)/8==it->first){
+            const auto& active=style->second.patterns;
+            if(std::find(active.begin(),active.end(),code)==active.end())it->second[0]=0;
+        }
         // An explicit outfit can coincide with a newly published default.
         // Keep the user's choice when a later revision changes it again.
         bool discard=style==styles.end() || !style->second.valid(it->second);

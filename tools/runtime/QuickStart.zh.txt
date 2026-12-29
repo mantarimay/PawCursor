@@ -1,4 +1,4 @@
-PawCursor 2.4.1  ·  Windows x64
+PawCursor 2.4.2  ·  Windows x64
 
 使用前
   请从托盘退出旧版。安装后双击桌面上的 PawCursor 图标。

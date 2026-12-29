@@ -11,7 +11,7 @@
 
 NSString *PCAppVersion(void) {
     NSString *version=[NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return version.length ? version : @"2.4.1";
+    return version.length ? version : @"2.4.2";
 }
 #endif
 
@@ -64,7 +64,10 @@ static BOOL catalogStyle(NSDictionary *style) {
         !validAppearance(style[@"look"],style)) return NO;
     for (id colour in style[@"palette"]) if (![colour isKindOfClass:NSNumber.class]) return NO;
     for (id part in style[@"parts"]) if (integer(part,0,8,-1)<0) return NO;
-    for (id print in style[@"patterns"]) if (integer(print,0,16,-1)<0) return NO;
+    for (id print in style[@"patterns"]) {
+        NSInteger code=integer(print,0,113,-1);
+        if (code<0 || code==5) return NO;
+    }
     return YES;
 }
 // The bridge keeps this private directory alive until the next successful
@@ -208,6 +211,15 @@ static NSString *portraitName(NSInteger kind, NSInteger model) {
         NSString *address=@(i).stringValue;
         NSDictionary *style=styles[address];
         if (!catalogStyle(style)) return nil;
+        for (NSNumber *number in style[@"patterns"]) {
+            NSUInteger code=number.unsignedIntegerValue;
+            if ((code==17 && i!=6) || (code>=18 && (code-18)/8!=i)) return nil;
+            for (NSDictionary *locale in data[@"locales"]) {
+                NSArray *labels=locale[@"prints"];
+                if (![labels isKindOfClass:NSArray.class] || code>=labels.count ||
+                    ![labels[code] isKindOfClass:NSString.class] || ![labels[code] length]) return nil;
+            }
+        }
         if (i<PCFirstPack) continue;
         NSString *key=keys[address];
         if (!packKey(key) || [key hasPrefix:@"stock.slot-"] || ids[key]) return nil;
@@ -467,7 +479,17 @@ static NSInteger defaultLanguage(void) {
         if (![key isKindOfClass:NSString.class]) continue;
         BOOL external=[key hasPrefix:@"@"];
         if (!external && key.integerValue>=PCFirstPack && key.integerValue<PCLimit) continue;
-        if (validAppearance(all[key],_data[@"styles"][key])) saved[key]=[all[key] copy];
+        NSArray *entry=all[key];
+        NSDictionary *style=_data[@"styles"][key];
+        if (!external && [entry isKindOfClass:NSArray.class] && [entry count]==13) {
+            NSInteger print=integer(entry[0],18,113,-1);
+            if (print>=18 && (print-18)/8==key.integerValue && ![style[@"patterns"] containsObject:entry[0]]) {
+                NSMutableArray *fallback=[entry mutableCopy];
+                fallback[0]=@0;
+                entry=fallback;
+            }
+        }
+        if (validAppearance(entry,style)) saved[key]=[entry copy];
         else if (external && packKey([key substringFromIndex:1]) && storedLook(all[key]))
             offline[key]=[all[key] copy];
     }

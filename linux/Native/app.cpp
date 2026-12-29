@@ -114,7 +114,7 @@ bool App::advance(bool force) {
               (grab?Grab:0)|(prefs.play?ToyPlay:0)|(drag?Drag:0)|(reduce?Reduced:0)|
               (!stage && !desk->pointer_valid?NoPointer:0)|(menu_open?MenuOpen:0)|
               ((buttons&1)?LeftHeld:0)|(prefs.distance*DistanceBit)|(sample?SampleSpace:0);
-    if(!stage && p.spot==-3) {
+    if(!stage && (p.spot==-3 || (p.spot==-1 && p.kind==Cats && prefs.yarn && (buttons&1)))) {
         flags|=prefs.pointer_policy*PointerPolicy;
         if(!prefs.keep_clear)flags|=AllowOverlap;
         if(prefs.yarn)flags|=YarnEnabled;

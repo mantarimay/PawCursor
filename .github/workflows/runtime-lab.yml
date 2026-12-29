@@ -45,6 +45,7 @@ jobs:
           [void][IO.Directory]::CreateDirectory($qa)
           $env:PAWCURSOR_TEST_ERROR=Join-Path $qa 'errors.log'
           & .\tools\runtime\build.ps1 -Output $bin -Tests
+          & .\tools\runtime\patterns\check.ps1 -Output $bin -SkipBuild
           $t=Start-Process -FilePath "$bin\PawCursor.exe" -ArgumentList '--test' -WindowStyle Hidden -Wait -PassThru
           if($t.ExitCode){ if(Test-Path $env:PAWCURSOR_TEST_ERROR){Get-Content $env:PAWCURSOR_TEST_ERROR};throw 'Startup test' }
           & "$bin\UpdateChecks.exe" "$env:GITHUB_WORKSPACE"
@@ -281,7 +282,7 @@ jobs:
               extra=(kwin-wayland kwin-common kpackagetool6)
             fi
             sudo apt-get update -q
-            sudo apt-get install --no-install-recommends -y ./bundles/pawcursor_2.4.1_amd64.deb \
+            sudo apt-get install --no-install-recommends -y ./bundles/pawcursor_2.4.2_amd64.deb \
               xvfb xauth xdotool xwayland x11-utils dbus-x11 libgtk-layer-shell0 libgl1-mesa-dri \
               mesa-utils "${extra[@]}"
             pawcursor --version

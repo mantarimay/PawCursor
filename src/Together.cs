@@ -24,10 +24,11 @@ internal sealed partial class Kitten
 
     // Pair coordinates are already in model units. Use the solo tumble
     // and recovery on the same planted feet, then resume the duet gait.
-    public void TumbleTogether(double dt)
+    public void TumbleTogether(double dt,bool clockwise)
     {
         pairVelocity=new V();
         var f=new FrameInput{dt=dt,time=step+dt,unit=1,gazeX=x,gazeY=y};
+        spinClockwise=clockwise;
         Change("spinFall",.19);
         WatchMouse(ref f,false);
         Step(f);
@@ -152,7 +153,7 @@ internal sealed class Together
     public readonly Kitten Cat = new Kitten();
     public bool Crossing { get { return vault; } }
     public bool CanCircle { get { return !vault && !preparing && rehearsal<=0 && Cat.CanWatchMouse; } }
-    public bool Watching, Tumble;
+    public bool Watching, Tumble, Clockwise;
     public int Lane { get { return lane; } }
     public Vec CatFoot { get { return new Vec(Cat.x * unit, Cat.y * unit); } }
     const double Gap = 121, Stand = 128;
@@ -321,7 +322,7 @@ internal sealed class Together
         }
         if(Tumble)
         {
-            Cat.TumbleTogether(dt);
+            Cat.TumbleTogether(dt,Clockwise);
             Tumble=Cat.state=="spinFall";
             return;
         }

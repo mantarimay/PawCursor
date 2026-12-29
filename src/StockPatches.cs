@@ -14,8 +14,10 @@ internal sealed partial class CompanionPack
     internal const int StockLimit=PawCatalog.BuiltInCount+Shelf.AllFive-2;
     internal int Target=-1;
     internal PetLook? Look;
-    internal string DisplayZh {get{return Look.HasValue?Chinese:Model.Label;}}
-    internal string DisplayEn {get{return Look.HasValue?English:Model.English;}}
+    internal CoatPattern[] Patterns;
+    internal PrintType[] Choices;
+    internal string DisplayZh {get{return Model==null?Chinese:Model.Label;}}
+    internal string DisplayEn {get{return Model==null?English:Model.English;}}
     internal static bool StockIndex(int index)
     {
         int art=index-Outfits.Figure;
@@ -36,7 +38,10 @@ internal sealed partial class CompanionPack
     // used by the editor. It cannot replace code, sound or model identity.
     static string Title(BinaryReader reader)
     {
-        string label=CompanionSeed.Text(reader);
+        return Title(CompanionSeed.Text(reader));
+    }
+    static string Title(string label)
+    {
         Require(label.Length>0 && label.Length<=48 && label.Trim()==label,"Empty appearance title.");
         foreach(char c in label){
             var cat=Char.GetUnicodeCategory(c);
@@ -60,7 +65,7 @@ internal sealed partial class CompanionPack
             English=Title(reader);
             string preset=CompanionSeed.Text(reader);
             PetLook look;
-            Require(PetLook.Read(Target,preset,out look) && look.Pack()==preset &&
+            Require(PetLook.Read(Target,preset,out look) && (int)look.Print<CoatPattern.First && look.Pack()==preset &&
                 ms.Position==ms.Length,"Invalid stock appearance.");
             if(Target>=Outfits.Figure)
                 for(int k=1;k<6;k++)Require(look[k]==0,"Unsupported figure part.");

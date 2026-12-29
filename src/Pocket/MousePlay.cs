@@ -17,13 +17,14 @@ namespace Pocket
         int count, next;
         double watchUntil, flickUntil;
         public bool Watching { get; private set; }
+        public bool Clockwise { get; private set; }
         public bool Flick { get; private set; }
 
         public void Clear()
         {
             count=next=0;
             watchUntil=flickUntil=0;
-            Watching=Flick=false;
+            Watching=Flick=Clockwise=false;
         }
 
         static double Cross(Vec a,Vec b) { return a.X*b.Y-a.Y*b.X; }
@@ -111,6 +112,8 @@ namespace Pocket
                 double dy=(s.Body.Y-(top+bottom)*.5)/(.345*h+17*u);
                 if(dx*dx+dy*dy>1.02)continue;
                 Clear();
+                // Screen Y grows downwards. Consume the sign on this frame.
+                Clockwise=twiceArea>0;
                 return true;
             }
             trail[next]=new Sample{Point=p,Body=body,Time=time,LastSeen=time};

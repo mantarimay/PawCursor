@@ -9,7 +9,7 @@
 
 Let a calico chase your cursor, give a red fox a beret, or keep a hamster in the corner of your screen for snack breaks.
 
-[简体中文](README.zh-CN.md) · [繁體中文](README.zh-Hant.md) · [English](README.en.md)
+[繁體中文](README.zh-Hant.md) · [English](README.en.md)
 
 [Linux downloads](https://github.com/mantarimay/PawCursor-libinput/releases) · [Upstream PawCursor](https://github.com/miniongk/PawCursor) · [Issues](https://github.com/mantarimay/PawCursor-libinput/issues)
 
@@ -87,7 +87,7 @@ Download the matching `pawcursor_VERSION_amd64.deb` or
 be resolved:
 
 ```sh
-sudo apt install ./pawcursor_2.4.1_amd64.deb
+sudo apt install ./pawcursor_2.4.2_amd64.deb
 ```
 
 ### Fedora and openSUSE (`.rpm`)
@@ -95,13 +95,13 @@ sudo apt install ./pawcursor_2.4.1_amd64.deb
 Download the matching x86_64 or aarch64 RPM. Use DNF on Fedora:
 
 ```sh
-sudo dnf install ./pawcursor-2.4.1-1.x86_64.rpm
+sudo dnf install ./pawcursor-2.4.2-1.x86_64.rpm
 ```
 
 Use zypper on openSUSE:
 
 ```sh
-sudo zypper install ./pawcursor-2.4.1-1.x86_64.rpm
+sudo zypper install ./pawcursor-2.4.2-1.x86_64.rpm
 ```
 
 ### Portable tarball (all distributions)
@@ -110,8 +110,8 @@ Download the x64 or ARM64 `.tar.gz`, extract the complete folder and keep its
 files together. From the extracted directory:
 
 ```sh
-tar -xzf PawCursor-2.4.1-Linux-x64.tar.gz
-cd PawCursor-2.4.1-Linux-x64
+tar -xzf PawCursor-2.4.2-Linux-x64.tar.gz
+cd PawCursor-2.4.2-Linux-x64
 ./PawCursor
 ```
 

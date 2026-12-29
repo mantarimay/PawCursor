@@ -94,7 +94,13 @@ internal sealed partial class CompanionPack
 #endif
             pack.Digest=Hex(hash);
         }
-        if(Encoding.ASCII.GetString(wire,0,8)=="PAWLOOK1")
+        string format=Encoding.ASCII.GetString(wire,0,8);
+        if(format=="PAWFUR01")
+        {
+            pack.ReadPatterns(wire,body);
+            return pack;
+        }
+        if(format=="PAWLOOK1")
         {
             pack.ReadLook(wire,body);
             return pack;

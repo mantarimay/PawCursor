@@ -1,13 +1,13 @@
-# PawCursor 2.4.1 · Linux
+# PawCursor 2.4.2 · Linux
 
-[简体中文](#开始使用) · [English](#linux-quick-start) · [GitHub 下载 / Downloads](https://github.com/miniongk/PawCursor/releases/tag/v2.4.1) · [Gitee 下载 / Downloads](https://gitee.com/miniongk/PawCursor/releases/tag/v2.4.1)
+[简体中文](#开始使用) · [English](#linux-quick-start) · [GitHub 下载 / Downloads](https://github.com/miniongk/PawCursor/releases/tag/v2.4.2) · [Gitee 下载 / Downloads](https://gitee.com/miniongk/PawCursor/releases/tag/v2.4.2)
 
-| CPU | Linux 2.4.1 |
+| CPU | Linux 2.4.2 |
 | --- | --- |
-| x86_64 | [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor_2.4.1_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor-2.4.1-1.x86_64.rpm) |
-| aarch64 | [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor_2.4.1_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/PawCursor-2.4.1-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/pawcursor-2.4.1-1.aarch64.rpm) |
+| x86_64 | [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/pawcursor_2.4.2_amd64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-2.4.2-Linux-x64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/pawcursor-2.4.2-1.x86_64.rpm) |
+| aarch64 | [DEB](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/pawcursor_2.4.2_arm64.deb) · [tar.gz](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/PawCursor-2.4.2-Linux-arm64.tar.gz) · [RPM](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/pawcursor-2.4.2-1.aarch64.rpm) |
 
-[SHA256SUMS-Linux.txt](https://github.com/miniongk/PawCursor/releases/download/v2.4.1/SHA256SUMS-Linux.txt) · `sha256sum --check --ignore-missing SHA256SUMS-Linux.txt`
+[SHA256SUMS-Linux.txt](https://github.com/miniongk/PawCursor/releases/download/v2.4.2/SHA256SUMS-Linux.txt) · `sha256sum --check --ignore-missing SHA256SUMS-Linux.txt`
 
 ## 经典跟随
 
@@ -28,8 +28,8 @@
 
 先用 `uname -m` 查看架构。`x86_64` 选 x64（amd64），`aarch64` 选 arm64。桌面版使用 GTK 3，自带动画引擎和所有素材。解压后无需安装 .NET，日常动画和互动可离线使用。
 
-- **Ubuntu、Debian 系**　用软件安装器打开对应的 `.deb`。也可以进入下载目录执行 `sudo apt install ./pawcursor_2.4.1_amd64.deb`，ARM64 改成 `arm64`。
-- **Fedora、openSUSE 系**　用软件安装器打开 `.rpm`，或用 `sudo dnf install ./pawcursor-2.4.1-1.x86_64.rpm`。openSUSE 将 `dnf` 换成 `zypper`，ARM64 将 `x86_64` 换成 `aarch64`。
+- **Ubuntu、Debian 系**　用软件安装器打开对应的 `.deb`。也可以进入下载目录执行 `sudo apt install ./pawcursor_2.4.2_amd64.deb`，ARM64 改成 `arm64`。
+- **Fedora、openSUSE 系**　用软件安装器打开 `.rpm`，或用 `sudo dnf install ./pawcursor-2.4.2-1.x86_64.rpm`。openSUSE 将 `dnf` 换成 `zypper`，ARM64 将 `x86_64` 换成 `aarch64`。
 - **其他发行版**　把 `.tar.gz` 解压到可写目录，保留整个文件夹，进入后运行 `./PawCursor`。需要 glibc 2.35 或更高版本、GTK 3、X11、XCB、Xi、Xext、Xfixes、libjson-c.so.5、libpulse 和支持 PulseAudio 协议的音频服务。下文中的 `pawcursor` 换成 `./PawCursor` 即可。
 - **第一次打开**　点伙伴，在预览区移动和点击鼠标，试试「动作」和「指针」，最后点「换到桌面」。再次启动程序就能打开控制台。设置保存在 `~/.config/pawcursor` 或 `$XDG_CONFIG_HOME/pawcursor`。
 
@@ -100,7 +100,7 @@ All companions also support Smart, Playful and fixed placement. Select Smart and
 
 ## Build from source
 
-The 2.4.1 Linux packages were built from [fc13c26](https://github.com/miniongk/PawCursor/tree/fc13c266739a77174ae99506a1bf1f4149375efa). The existing `v2.4.1` tag records the earlier Windows build.
+See the [2.4.2 build source](https://github.com/miniongk/PawCursor/tree/97b43036ae42b6995c52bb6c6cc7a6d15180a3b4) and [Linux test results](https://github.com/miniongk/PawCursor/actions/runs/52417452395).
 
 On Ubuntu 22.04 or newer with .NET SDK 10, Rust 1.95 and Python 3, install the native build dependencies and run from the repository root.
 
@@ -110,7 +110,7 @@ sudo apt install clang g++ pkg-config zlib1g-dev libgtk-3-dev libxi-dev libx11-d
 bash linux/build.sh
 ```
 
-The packages land in `linux/bin/packages`. The Linux workflow runs engine checks and GUI tests inside isolated X11, Sway and Weston sessions. Separate jobs exercise GNOME Shell and Plasma in nested desktops and install the RPM in a Fedora container. See [.github/workflows/linux.yml](https://github.com/miniongk/PawCursor/blob/main/.github/workflows/linux.yml) for the test dependencies and commands.
+The packages land in `linux/bin/packages`. The Linux workflow builds x64 packages on Ubuntu 22.04, uploads RPMs for main-branch builds and publishes all Linux packages for version tags. See [.github/workflows/linux.yml](https://github.com/mantarimay/PawCursor-libinput/blob/main/.github/workflows/linux.yml) for the build and release steps.
 
 [Code license](https://github.com/miniongk/PawCursor/blob/main/LICENSE) · [Artwork and attribution](https://github.com/miniongk/PawCursor/blob/main/NOTICE.txt)
 

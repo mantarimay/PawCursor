@@ -139,7 +139,8 @@ internal static class Catalog
                 }
                 json.WriteEndArray();
                 json.WriteStartArray("prints");
-                for(int k=0;k<=(int)PrintType.LynxPoint;k++)
+                int printCount=PartnerTitles.PrintCount;
+                for(int k=0;k<printCount;k++)
                     json.WriteStringValue(PartnerTitles.Print(k,language));
                 json.WriteEndArray();
                 List(json, "bubu", gallery.Where(p=>p.Kind==1).Select(w.Name).ToArray());

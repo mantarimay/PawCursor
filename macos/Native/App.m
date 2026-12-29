@@ -579,7 +579,8 @@ static void showLayer(PCOverlay *window, ImagePlane plane, NSRect screen, double
         (_drag ? PCDrag : 0) | ((down&1) && !overUpdates ? PCHeld : 0) | (menu ? PCMenu : 0) |
         ((_model.reduced && !stage) ? PCReduce : 0) | ((int)_model.distance*PCDistance) |
         (sample ? PCSample : 0) | (_model.outline ? 0 : PCHideOutline);
-    if (!stage && pick.place==PCClassicFollow) {
+    if (!stage && (pick.place==PCClassicFollow ||
+        (pick.place==PCSmart && pick.kind==PCCat && _model.yarn && (down&1)))) {
         if (now>=_nextShape || _reset || _buttons || buttonChanged) {
             _nextShape=now+(moved ? .04 : .09);
             _pointerFlags=_testing ? 0 : CGCursorIsVisible() ?
