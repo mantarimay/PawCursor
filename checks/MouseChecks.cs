@@ -22,7 +22,7 @@ namespace Pocket
             double angle=Math.Atan2(start.Y-center.Y,start.X-center.X);
             Vec next=start;
             int fell=-1,steps=(int)Math.Round(hz*seconds);
-            double stars=0;
+            double stars=0,rotation=0;
             sounds.ResetScene();sounds.Tested.Clear();
             for(int i=0;i<=steps;i++)
             {
@@ -30,18 +30,23 @@ namespace Pocket
                 double a=angle+sign*i*2*Math.PI/steps;
                 double r=radius*u*(1+.12*Math.Sin(3*a));
                 next=new Vec(Math.Round(center.X+Math.Cos(a)*r),Math.Round(center.Y+Math.Sin(a)*r*.78));
+                double oldYaw=t.Cat.pose.yaw;
                 t.Step(next);
                 SoundFrame(t,sounds);
                 if(t.Cat.state=="spinFall" && fell<0)fell=i;
+                if(fell>=0)rotation+=Ease.Delta(t.Cat.pose.yaw-oldYaw);
             }
             string label=" lap "+sign+" "+seconds+"s r"+radius+" "+t.Cat.state;
             t.Assert(fell>=steps*.67 && fell<=steps,"wrong trigger time "+fell+label);
             for(int i=0;i<4*hz;i++)
             {
+                double oldYaw=t.Cat.pose.yaw;
                 t.Step(next);
+                if(i<hz)rotation+=Ease.Delta(t.Cat.pose.yaw-oldYaw);
                 stars=Math.Max(stars,t.Cat.pose.stars);
                 SoundFrame(t,sounds);
             }
+            t.Assert(rotation*sign<-3,"wrong spin direction "+rotation+label);
             t.Assert(stars>.55 && sounds.Tested.Contains("fall"),"missing stars/sound"+label);
             t.Assert(t.Cat.state!="spinFall","no recovery"+label);
             t.Wait(next,2);

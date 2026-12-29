@@ -12,15 +12,15 @@ using System.Collections.Generic;
 
 [assembly: System.Reflection.AssemblyTitle("PawCursor")]
 [assembly: System.Reflection.AssemblyProduct("PawCursor")]
-[assembly: System.Reflection.AssemblyVersion("2.4.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.4.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.4.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.4.2.0")]
 
 #if PAW_ANIMAL_LAB
-[assembly: System.Reflection.AssemblyInformationalVersion("2.4.1-animals-local.1")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.4.2-animals-local.1")]
 #elif PAWCURSOR_PREVIEW
-[assembly: System.Reflection.AssemblyInformationalVersion("2.4.1-redpanda-preview.1")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.4.2-redpanda-preview.1")]
 #else
-[assembly: System.Reflection.AssemblyInformationalVersion("2.4.1")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.4.2")]
 #endif
 partial class DesktopCat : Form
 {
@@ -151,7 +151,7 @@ partial class DesktopCat : Form
     internal const string Edition="PawCursor   2.4  ·  Red Panda";
     const string Profile="PawCursorFusion-RedPanda", Channel=@"Local\PawCursor.RedPanda.", ProductLabel="PawCursor Red Panda";
 #else
-    internal const string Edition="PawCursor   2.4.1";
+    internal const string Edition="PawCursor   2.4.2";
     const string Profile="PawCursorFusion", Channel=@"Local\PawCursor.Fusion.", ProductLabel="PawCursor";
 #endif
     readonly string config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Profile, "settings.txt");

@@ -113,6 +113,24 @@ namespace Pocket
             }
             t.Assert(hits+t.Cues==1,"short click after drag not restored");
         }
+        static void DragYarn(int hz)
+        {
+            for(int mode=0;mode<7;mode++){
+                var t=new Trial(Roles[0],1,hz);
+                Vec p=t.At(540,380);
+                t.Wait(p,2);
+                for(int i=0;i<=hz;i++){
+                    bool down=i<hz;
+                    t.Step(p+new Vec(i*3,0),new FrameInput{
+                        press=i==0?1:0,leftHeld=down,dragging=i>0&&down,canGrab=mode!=1,
+                        grab=mode!=1&&i>0&&down,textPointer=mode==2&&i==0,precision=mode==3&&i==0,
+                        reduced=mode==4,shapeUnavailable=mode==5,menu=mode==6&&i==0});
+                    t.Assert(t.Cat.ball==(mode==0&&i>0&&down) && t.Cat.hit==0,"yarn mode "+mode+" frame "+i);
+                }
+                t.Wait(p+new Vec(hz*3,0),.65);
+                t.Assert(t.Cat.hit==0 && !t.Cat.ball,"release held yarn");
+            }
+        }
         static void Interruptions(Cat model)
         {
             var t=new Trial(Roles[0],1,60);
@@ -163,6 +181,7 @@ namespace Pocket
                 {
                     for(int size=0;size<3;size++)Clicks(hz,size,model,sounds);
                     Gestures(hz,false);Gestures(hz,true);
+                    DragYarn(hz);
                 }
                 foreach(Partner role in Roles)
                 {

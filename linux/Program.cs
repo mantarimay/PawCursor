@@ -93,7 +93,7 @@ internal static unsafe class Program
             }
             if (args.Length==1 && args[0]=="--version")
             {
-                Console.WriteLine("PawCursor 2.4.1");
+                Console.WriteLine("PawCursor 2.4.2");
                 return 0;
             }
             if (!OperatingSystem.IsLinux()) return 2;

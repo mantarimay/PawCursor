@@ -53,6 +53,7 @@ try{
             'WindowsWindowChecks'=@('tools/runtime/checks-updates/*.cs')
             'Pocket.Verify'=@('checks\*.cs')
             'StudioPackChecks'=@('tools/animals/tests/Panel.cs','tools/runtime/checks-studio/StudioPackChecks.cs')
+            'SealPattern'=@('tools/runtime/patterns/SealPattern.cs')
             'AnimalAudit'=@('tools\animals\tests\*.cs')
         }
         if(Test-Path -LiteralPath "$PSScriptRoot/checks/RuntimeChecks.cs"){$cases['RuntimeChecks']=@('tools\runtime\checks\*.cs')}

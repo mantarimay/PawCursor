@@ -156,7 +156,7 @@ sealed partial class StudioWindow
 }
 partial class DesktopCat
 {
-    internal static void CheckLivePacks(string output)
+    internal static void CheckLivePacks(string output,Action<DesktopCat> scenario=null)
     {
         library=new CompanionLibrary(Path.Combine(output,"Companions"));
         PawCatalog.Publish(library.Scan());
@@ -174,7 +174,10 @@ partial class DesktopCat
             once=delegate{
                 Application.Idle-=once;
                 desktop.BeginInvoke((Action)delegate {
-                try{desktop.RunLiveChecks(output);}
+                try{
+                    if(scenario==null)desktop.RunLiveChecks(output);
+                    else scenario(desktop);
+                }
                 catch(Exception e){failure=e;}
                 finally{Application.ExitThread();}
                 });

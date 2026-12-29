@@ -209,6 +209,8 @@ sealed partial class StudioWindow
             Btn(g,R(Rx+279,518,270,40),T("试戴配件   ›","Try accessories   ›"),"lookTab",2,false,13);
         }
     }
+    int printPage=-1,printOwner=-1;
+    const int PrintsPerPage=5;
     void FurEditor(Graphics g,int id,PetLook look){
         int index=0;
 #if PAW_PACKS
@@ -217,13 +219,28 @@ sealed partial class StudioWindow
 #else
         bool frontal=Group.Code=="milkfrog";
 #endif
-        foreach(PrintType print in AnimalBook.Patterns(id)){
+        var options=AnimalBook.Patterns(id);
+        int start=0,count=options.Length;
+        float margin=0;
+        if(count>7){
+            int pages=(count+PrintsPerPage-1)/PrintsPerPage;
+            if(printOwner!=id||printPage<0||printPage>=pages)
+                printPage=Math.Max(0,Array.IndexOf(options,look.Print))/PrintsPerPage;
+            printOwner=id;
+            start=Math.Min(printPage*PrintsPerPage,count-PrintsPerPage);
+            count=PrintsPerPage;
+            margin=36;
+            Btn(g,R(Rx,294,28,44),"‹","lookPrintPrev",(printPage+pages-1)%pages,false,20);
+            Btn(g,R(Rx+Rw-28,294,28,44),"›","lookPrintNext",(printPage+1)%pages,false,20);
+        }
+        for(int p=start;p<start+count;p++){
+            var print=options[p];
             var v=look;v.Print=print;int n=(int)print;
             string label=PartnerTitles.Print(n,current.Lang);
-            float width=(Rw+8f)/AnimalBook.Patterns(id).Length;
-            var tile=R(Rx+index*width,268,width-8,98);
+            float width=(Rw+8f-2*margin)/count;
+            var tile=R(Rx+margin+index*width,268,width-8,98);
             int angle=frontal?0:print==PrintType.Saddle||print==PrintType.Ring?-123:-53;
-            ArtTile(g,tile,id,v,"lookPrint",n,label,look.Print==print,angle,12,null);
+            ArtTile(g,tile,id,v,"lookPrint",n,label,look.Print==print,angle,count==7?11:12,null);
             index++;
         }
         int nParts=look.Print==PrintType.Natural?6:7;

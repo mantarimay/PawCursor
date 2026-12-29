@@ -19,7 +19,7 @@ internal static class FusionChecks
 #if PAW_ANIMALS
     static void VerifyLynxPoint()
     {
-        var natural=PetLook.Original(Cat.Siamese);
+        var natural=new PetLook();
         var lynx=natural;
         lynx.Print=PrintType.LynxPoint;
         Check(Outfits.PrintAllowed(Cat.Siamese,lynx.Print) && !Outfits.PrintAllowed(1,lynx.Print),"Siamese print scope");
@@ -33,7 +33,7 @@ internal static class FusionChecks
         using(var before=AnimalBook.Portrait(model,Cat.Siamese,natural,yaw))
         using(var after=AnimalBook.Portrait(model,Cat.Siamese,lynx,yaw))
         {
-            Check(before.Size==after.Size,"Lynx Point silhouette");
+            Check(before.Width==after.Width && before.Height==after.Height,"Lynx Point silhouette");
             int changed=0;
             for(int y=0;y<before.Height;y+=4)
             for(int x=0;x<before.Width;x+=4)

@@ -12,7 +12,7 @@ namespace Pocket
         bool started, above, smart, quiet, unavailable, protective, touching;
         double dt, scale, speed, settled, slow, pause, pressure, sinceMove, menuTime;
         double approach, contact, wheelPause;
-        bool waitingForUp, playAllowed;
+        bool waitingForUp, playAllowed, yarnDrag;
         readonly MousePlay play=new MousePlay();
         Vec downPoint;
         public int Distance { get; set; }
@@ -57,7 +57,7 @@ namespace Pocket
             {
                 started=f.reset=true;
                 previous=anchor=pointer;
-                waitingForUp=false;wheelPause=0;
+                waitingForUp=yarnDrag=false;wheelPause=0;
                 above=true;
                 pause=pressure=slow=settled=sinceMove=menuTime=approach=contact=0;
             }
@@ -95,6 +95,13 @@ namespace Pocket
             // starts a scroll pause. Neither should cancel the action or sound.
             bool selecting=f.dragging || f.grab || f.precision;
             bool disabled=role.Fixed || f.reduced || unavailable;
+            // Keep the smart position parked while playing. Never turn a
+            // selection into yarn just because the pointer crosses a gap.
+            if(!smart || disabled || f.reset || role.Kind!=Partner.Cat || !f.leftHeld ||
+                !f.canGrab || f.precision || f.textPointer || f.shapeUnavailable ||
+                f.obscured || f.busy || f.menu || (f.press&6)!=0)
+                yarnDrag=false;
+            else if((f.press&1)!=0 && menuTime<=0)yarnDrag=true;
             pause=Math.Max(0,pause-dt);
             menuTime=Math.Max(0,menuTime-dt);
             wheelPause=Math.Max(0,wheelPause-dt);
@@ -118,7 +125,7 @@ namespace Pocket
             {
                 waitingForUp=false;
                 f.press=f.scroll=f.volume=0;
-                f.grab=false;
+                f.grab=yarnDrag && f.dragging && f.grab;
             }
             else if(smart)
             {
@@ -306,7 +313,7 @@ namespace Pocket
             f.gazeY=pointer.Y-work.Top;
             f.width=work.Width;f.height=work.Height;
             f.x=target.X-work.Left;f.y=target.Y-work.Top;
-            if(circle)kitten.WatchMouse(ref f,fall);
+            if(circle)kitten.WatchMouse(ref f,fall,play.Clockwise);
             kitten.Step(f);
             Vec foot=new Vec(work.Left+kitten.x,work.Top+kitten.y);
             if(f.tether)

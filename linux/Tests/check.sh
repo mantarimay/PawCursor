@@ -21,7 +21,7 @@ export NO_AT_BRIDGE=1 GSETTINGS_BACKEND=memory LIBGL_ALWAYS_SOFTWARE=1
 unset WAYLAND_DISPLAY DISPLAY GDK_BACKEND
 cd "$dest"
 dpkgarch=$(dpkg --print-architecture)
-file=pawcursor_2.4.1_$dpkgarch.deb
+file=pawcursor_2.4.2_$dpkgarch.deb
 dpkg-deb --info "$file"
 dpkg-deb -x "$file" "$temp/deb"
 check_bundle() {
@@ -42,10 +42,10 @@ grep -Fxq 'exec /opt/pawcursor/PawCursor "$@"' "$temp/deb/usr/bin/pawcursor"
 desktop-file-validate "$temp/deb/usr/share/applications/io.github.miniongk.PawCursor.desktop"
 if [[ $dpkgarch = amd64 ]]; then arch=x64; else arch=arm64; fi
 sha256sum -c "checksums-$arch.txt"
-bundle=PawCursor-2.4.1-Linux-$arch
+bundle=PawCursor-2.4.2-Linux-$arch
 tar -zxf "$bundle.tar.gz" -C "$temp"
 diff -qr "$temp/$bundle" "$temp/deb/opt/pawcursor"
-rpmfile=pawcursor-2.4.1-1.$(uname -m).rpm
+rpmfile=pawcursor-2.4.2-1.$(uname -m).rpm
 rpm -K "$rpmfile"
 rpm -qpR "$rpmfile"
 mkdir "$temp/rpm"

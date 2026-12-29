@@ -36,9 +36,9 @@ internal struct PetLook : IEquatable<PetLook>
     public bool IsLining(int id){return id==0||id==9;}
     public int Colour(int id,int k){
         if(this[k]!=0)return this[k];
-        if(id==Cat.Siamese && Print==PrintType.LynxPoint){
-            if(k==0)return unchecked((int)0xfffffefa);
-            if(k==2 || k==8)return unchecked((int)0xff686272);
+        if((int)Print>=CoatPattern.First-1 && (k==0 || k==2 || k==8)){
+            var pattern=CoatPattern.Resolve(id,Print);
+            if(pattern!=null)return pattern.Pigment(k);
         }
         var spec=AnimalBook.Get(id);
         if(id>=Outfits.Figure&&k==0)return Shelf.Tone(id-Outfits.Figure).ToArgb();
@@ -158,7 +158,8 @@ internal static class Outfits
 #if PAW_PACKS
                 if(id>=PawCatalog.BuiltInCount && id<Figure)continue;
 #endif
-                if(PetLook.Read(id,record.Substring(k+1),out item)){
+                string saved=record.Substring(k+1);
+                if(PetLook.Read(id,saved,out item) || ReadMissingPattern(id,saved,out item)){
                     Saved[id]=item;
 #if PAW_PACKS
                     customStock[id]=true;
@@ -166,6 +167,15 @@ internal static class Outfits
                 }
             }
         }catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    // When an optional bundle was removed while the app was closed, keep
+    // all validated accessories and colour edits on the original coat.
+    static bool ReadMissingPattern(int id,string text,out PetLook look){
+        look=new PetLook();
+        int at=text.IndexOf(' '),code;
+        return at>0 && int.TryParse(text.Substring(0,at),NumberStyles.None,CultureInfo.InvariantCulture,out code)
+            && code>=CoatPattern.First && CoatPattern.Owner(code)==id
+            && PetLook.Read(id,"Natural"+text.Substring(at),out look);
     }
 #if PAW_PACKS
     // The key is the address on disk. The numeric slot is only valid until
@@ -198,6 +208,8 @@ internal static class Outfits
         for(int i=0;i<next.Length;i++){
             if(i>=PawCatalog.BuiltInCount && i<Figure)continue;
             if(customStock[i] || !Saved[i].Equals(previousDefaults[i]))next[i]=Saved[i];
+            if((int)next[i].Print>=CoatPattern.First && !PrintAllowed(i,next[i].Print))
+                next[i].Print=PrintType.Natural;
         }
         previousDefaults=defaults;
         RestorePacks(next);
@@ -340,8 +352,15 @@ internal static partial class AnimalBook
         PrintType.Natural,PrintType.Freckles,PrintType.Splash,PrintType.Socks,PrintType.Domino
     };
     static readonly PrintType[] siamesePrints=new List<PrintType>(catPrints){PrintType.LynxPoint}.ToArray();
+    internal static PrintType[] StockPrints(int id){return id==Cat.Siamese?siamesePrints:catPrints;}
     internal static PrintType[] Patterns(int id){
-        if(id==Cat.Siamese)return siamesePrints;
+        if(id>=0 && id<CoatPattern.Targets){
+#if PAW_PACKS
+            CompanionPack pack;
+            if(PawCatalog.Current.Stock.TryGetValue(id,out pack) && pack.Choices!=null)return pack.Choices;
+#endif
+            return StockPrints(id);
+        }
         var a=Get(id);
         return a==null?For(id).Designs:a.Designs;
     }
@@ -369,10 +388,12 @@ internal sealed partial class Cat
     }
     internal PetLook? Preview;
     PetLook look;
+    CoatPattern coatPattern;
     int bellyPaint,patternPaint,footPaint,tipPaint,hatPaint,neckPaint,overlayPaint;
     bool originalSkin,tintBlush;
     void StartLook(int id){
         look=Preview??(Outfits.Fitting??Outfits.Saved)[id];
+        coatPattern=CoatPattern.Resolve(id,look.Print);
         tintBlush=look.IsBlush(id);
         overlayPaint=look.Colour(id,8);
         bellyPaint=look.Colour(id,1);patternPaint=look.Colour(id,2);

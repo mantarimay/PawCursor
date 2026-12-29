@@ -1,0 +1,34 @@
+PAWFUR01
+coat 6 2
+title 暹罗猫花纹
+english Siamese coats
+slot 0
+paint fffefa 686272 aaa4aa a29ca6 d9dce4 ffffff
+face c0b9b8 f4eae5 ffffff
+body dad5d1 .42 c8c2c5 .28
+tail e6e2df b8b0b3 3 5 2 4
+mark fork 7 1.18 2.3 5.2 1
+mark brow 4.6 .24 1.85 0 1
+mark brow 10.5 .37 1.65 0 .8
+mark cheek -2 .34 2 0 1
+mark cheek -6.2 .34 1.9 0 1
+leg 10 2.2 .66
+leg 15 2.3 .66
+slot 1
+zh 星点暹罗
+hant 星點暹羅
+en Star Point
+paint fff3d9 693c36 855849 a27c68 d4b6ad fffbf2
+face c89677 f9dec0 fff8ea
+body c48664 .65 b97654 .75
+tail eed5af a7624a 4 7 3 5
+mark spot 0 10 2.1 4 .94
+mark spot 0 10 4.5 1.55 .94
+mark spot 7.3 10 1.7 1.7 .88
+mark spot 12 -3.4 1.5 1.4 .96
+mark spot 15 -5.5 1.2 1.3 .84
+mark spot 11.1 -6.6 1.2 1.25 .78
+leg 11 2.4 .52
+back .08 .13 .65
+back .39 .115 .74
+back .68 .1 .66

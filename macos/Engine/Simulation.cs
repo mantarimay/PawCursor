@@ -104,6 +104,7 @@ internal sealed class Simulation : IDisposable
     public Vec Foot => role.Kind == 0 ? new Vec(kitten.x, kitten.y) : cast.Actors.Actor(0).Foot;
     public Vec CatFoot => role.Duo?cast.Duet.CatFoot:stage?StageFoot():Foot;
     public string CatState => role.Duo?cast.Duet.Cat.state:kitten.state;
+    internal double CatYaw => (role.Duo?cast.Duet.Cat:kitten).pose.yaw;
     public double Lift => kitten.pose.offset.y;
     public RectangleF Footprint => guide.Footprint;
     public int LastEvents => audio.LastEvents;
@@ -229,7 +230,7 @@ internal sealed class Simulation : IDisposable
                 sample.fastPull=stagePlay.Flick;
                 sample.gazeX=kitten.x+cursor.X-feet.X;
                 sample.gazeY=kitten.y+cursor.Y-feet.Y;
-                if(dizzy || stagePlay.Watching)kitten.WatchMouse(ref sample,dizzy);
+                if(dizzy || stagePlay.Watching)kitten.WatchMouse(ref sample,dizzy,stagePlay.Clockwise);
                 if(sample.press>2)sample.press=3;
                 if(sample.press!=0 && sample.demo=="")
                 {

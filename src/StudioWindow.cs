@@ -432,7 +432,7 @@ sealed partial class StudioWindow : Form
                 demo=queuedPreviewDemo,reset=stageReset
             };
             queuedPreviewDemo="";
-            if(dizzy || stagePlay.Watching)previewKitten.WatchMouse(ref f,dizzy);
+            if(dizzy || stagePlay.Watching)previewKitten.WatchMouse(ref f,dizzy,stagePlay.Clockwise);
             if(dizzy)Badge(PetAction(9),3.6);
             string before=previewKitten.state;
             previewKitten.Step(f);

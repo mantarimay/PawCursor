@@ -46,6 +46,22 @@ internal static class CompanionChecks
             Require((sim.LastEvents&(mask==2?8:16))!=0,"right/middle tap "+mask);
         }
     }
+    static void SmartYarn(int guard)
+    {
+        using var sim=new Simulation();
+        var q=Payload();
+        Wait(sim,q,2);
+        q.Buttons=1;
+        q.Flags=Tick.Held|Tick.YarnEnabled|guard;
+        sim.Advance(q);
+        q.Buttons=0;
+        q.Flags=Tick.Held|Tick.YarnEnabled|Tick.Grab|Tick.Drag;
+        for(int i=0;i<20;i++){q.X+=5;sim.Advance(q);}
+        Require(sim.Render(q).Holding==(guard==0?1:0),"Smart yarn guard "+guard);
+        q.Flags=0;
+        sim.Advance(q);
+        Require(sim.Render(q).Holding==0,"Smart yarn release");
+    }
     static void Orbit(int hz,int size,int direction,bool pair,bool stage)
     {
         using var sim=new Simulation();
@@ -75,7 +91,14 @@ internal static class CompanionChecks
         Require(fell>=hz*.67 && fell<=hz,$"orbit {which} frame {fell}");
         sim.Render(q);
         Require((sim.LastEvents&256)!=0,"fall cue "+which);
-        Wait(sim,q,4);
+        double rotation=0;
+        for(int i=0;i<hz;i++){
+            double previous=sim.CatYaw;
+            sim.Advance(q);
+            rotation+=Ease.Delta(sim.CatYaw-previous);
+        }
+        Require(rotation*direction<-3,"wrong spin direction "+which);
+        Wait(sim,q,3);
         Require(sim.CatState!="spinFall" && !sim.Crossing,"recovery "+which);
     }
     static void Flight(int hz,int size,int direction)
@@ -243,6 +266,7 @@ internal static class CompanionChecks
     }
     public static void Verify()
     {
+        foreach(int guard in new[]{0,Tick.TextPointer,Tick.Precision,Tick.ShapeUnavailable})SmartYarn(guard);
         foreach(int block in new[]{0,Tick.Drag,Tick.Reduce,Tick.NoPointer,Tick.Menu,Tick.Precision})Swats(block);
         foreach(int hz in new[]{30,60,120})for(int size=0;size<3;size++)foreach(int sign in new[]{-1,1}) {
             Flight(hz,size,sign);

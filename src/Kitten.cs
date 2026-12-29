@@ -10,7 +10,7 @@ internal struct FrameInput
     public string demo;
 
     // Desktop-only hints. The Studio continues to exercise the full gestures.
-    public bool dragging, precision, noPointer, reduced, menu, textPointer;
+    public bool dragging, precision, noPointer, reduced, menu, textPointer, clockwise;
     public bool classic, directHit, tether, obscured, canGrab, shapeUnavailable;
     public double reach;
     public double lockX,lockY,face;
@@ -50,6 +50,7 @@ internal sealed partial class Kitten
     int lastPaw,afterNext;
     bool attached;
     double tempo;
+    bool spinClockwise;
     Posture lastStrike,strokeFrom;
     string action,manual,nextDemo;
     int nextDemoPaw;
@@ -63,7 +64,7 @@ internal sealed partial class Kitten
     public void Reset(V point,V pixels,double time)
     {
         path.Reset(point);
-        restRight=false;
+        restRight=spinClockwise=false;
         restAnchor=point;
         shakes.Clear(pixels,time);
         feet.Reset();
@@ -104,7 +105,7 @@ internal sealed partial class Kitten
 
     // Track a real arc with the eyes without chasing the pointer around it.
     // The virtual target in front of the paws keeps the gait at rest.
-    public void WatchMouse(ref FrameInput f,bool fall)
+    public void WatchMouse(ref FrameInput f,bool fall,bool clockwise=false)
     {
         V goal=path.center+Pursuit.Forward(path.yaw)*path.RestRadius;
         f.x=goal.x*f.unit;
@@ -112,7 +113,7 @@ internal sealed partial class Kitten
         f.guided=f.anchored=true;
         f.smartGestures=f.allowPet=false;
         path.pivoting=false;
-        if(fall)f.demo="spinFall";
+        if(fall){f.demo="spinFall";f.clockwise=clockwise;}
     }
 
     static bool OrientedRest(string name)
@@ -208,6 +209,8 @@ internal sealed partial class Kitten
     // applying an overlay (a swat or a meow) that needs an upright body.
     void PrepareDemo(ref FrameInput f)
     {
+        // Retain the gesture even if we must unfold before starting the spin.
+        if(f.demo=="spinFall")spinClockwise=f.clockwise;
         if(!string.IsNullOrEmpty(f.demo))
         {
             nextDemo="";nextDemoPaw=0;
@@ -347,12 +350,14 @@ internal sealed partial class Kitten
                 // stale clicks after a burst. Let distinct buttons alternate.
                 if(pending==0)pending=button;
                 else afterNext=button;
-                tempo=Ease.Bound(.34/Math.Max(.08,tapDelay),1.45,3.6);
+                // An ordinary double click gets a full lift and recovery.
+                // Only a sustained burst needs to drain the second queued tap.
+                tempo=afterNext==0?1.7:Ease.Bound(.30/Math.Max(.10,tapDelay),1.7,3);
             }
             tapDelay=0;
         }
         if(paw==0)return;
-        if(pending!=0 && swatTime>=.54)
+        if(pending!=0 && swatTime>=(afterNext==0?.72:.54))
         {
             // The previous contact becomes the starting point for the next
             // stroke, so a double tap doesn't teleport back to a standing paw.
@@ -360,7 +365,7 @@ internal sealed partial class Kitten
             paw=pending;pending=afterNext;afterNext=0;swatTime=0;
         }
         double old=swatTime;
-        double rate=pending!=0?tempo:swatTime<.4?Math.Min(tempo,2.45):1;
+        double rate=pending!=0?tempo:1;
         swatTime+=dt/(paw==3?.52:.42)*(swatTime>=.4?1.25:1)*rate;
         if(old<.4 && swatTime>=.4)hit=paw;
         if(swatTime>=1&&pending==0&&hit==0)
@@ -646,6 +651,7 @@ internal sealed partial class Kitten
         int shake=watchShake?shakes.Push(gesture,f.time):0;
         if(shake>0&&!playing&&!pouncing&&!petting&&!startling)
         {
+            spinClockwise=false;
             Change(shake==2?"spinFall":"purr360",.14);
             centerOfPlay=f.guided?point:Plane(shakes.Middle,f.unit);
             path.pivoting=false;
@@ -1252,7 +1258,8 @@ internal sealed partial class Kitten
             action=="pounce"?Ease.Limit(age/Math.Max(.1,jumpDuration)):0);
 #endif
         if(panda)PandaMotion.AtRest(ref target,action,age,restRight);
-        if(restRight&&(OrientedRest(action)||panda&&action=="purr360"))target=target.Mirror();
+        if(action=="spinFall"?spinClockwise:restRight&&(OrientedRest(action)||panda&&action=="purr360"))
+            target=target.Mirror();
         double t=blend>0?Ease.Smooth(age/blend):1;
         // Fold in from the base of the tail after the head has tucked.
         // Uncurl it last on landing, with the feet already taking weight.

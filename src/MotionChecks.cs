@@ -175,10 +175,25 @@ internal static class MotionChecks
         }
     }
 
+    static void DoubleClick(int hz)
+    {
+        var cat=new Kitten();
+        int first=-1,second=-1,n=0;
+        for(int i=0;i<2*hz;i++){
+            cat.Step(new FrameInput{time=1+(double)i/hz,dt=1.0/hz,reset=i==0,
+                width=1366,height=768,unit=1,x=640,y=380,demo="",press=i==hz/2 || i==hz/2+hz/10?1:0});
+            if(cat.hit==0)continue;
+            if(n++==0)first=i;else second=i;
+        }
+        Require(n==2 && (second-first)/(double)hz>=.20 && (second-first)/(double)hz<.39,
+            hz,"double-click cadence "+first+" "+second);
+    }
+
     public static void Verify()
     {
         foreach (int hz in new[] { 30, 60, 120 })
         {
+            DoubleClick(hz);
             CheckGrooming(hz);
             CheckStudioActions(hz);
             CheckStudioAudio(hz);

@@ -107,7 +107,7 @@ sealed partial class StudioWindow
         var from=History(undo?undoLooks:redoLooks,id);
         if(from.Count==0)return;
         History(undo?redoLooks:undoLooks,id).Push(looks[id]);
-        looks[id]=from.Pop();RememberPreset(id);ClearLooks();Invalidate();
+        looks[id]=from.Pop();printPage=-1;RememberPreset(id);ClearLooks();Invalidate();
     }
     void TurnCollection(int direction){
         if(detailView){if(family!=3)CyclePreset(direction);return;}
@@ -158,7 +158,8 @@ sealed partial class StudioWindow
             case "lookPrev":TurnCollection(-1);return true;
             case "lookNext":TurnCollection(1);return true;
             case "lookView":view=idx;ResetStage();break;
-            case "lookTab":lookTab=idx;focus=-1;if(family==0&&lookTab!=0&&view==0){view=1;ResetStage();}break;
+            case "lookPrintPrev":case "lookPrintNext":printPage=idx;focus=-1;break;
+            case "lookTab":lookTab=idx;printPage=-1;focus=-1;if(family==0&&lookTab!=0&&view==0){view=1;ResetStage();}break;
             case "lookPrint":if(!Outfits.PrintAllowed(id,(PrintType)idx))return true;v.Print=(PrintType)idx;colorPart=idx==0?2:8;Revise(v);break;
             case "lookHat":v.Hat=(HatType)idx;wearPart=6;Revise(v);break;
             case "lookNeck":v.Collar=(CollarType)idx;wearPart=7;Revise(v);break;

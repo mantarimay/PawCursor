@@ -207,6 +207,7 @@ partial class DesktopCat
         var words=new Words(lang);
         string name=id<Outfits.Figure?Locale.Get(lang).Coats[id]:words.Name(Partner.New(
             id-Outfits.Figure<25?Partner.Bubu:Partner.Balls,id-Outfits.Figure));
+        if(shown!=null && shown.Patterns!=null)name=lang<=1?shown.Chinese:shown.English;
         PackNotice(words.PackAdded+"  ·  "+name,false);
     }
     internal void CommitPackages(PawCatalog.Snapshot next)

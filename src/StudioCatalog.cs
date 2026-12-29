@@ -34,6 +34,13 @@ sealed partial class StudioWindow
         detailView=true;
         wearPart=6;
         ChooseId(id);
+        CompanionPack patch;
+        if(family==Partner.Cat && PawCatalog.Current.Stock.TryGetValue(id,out patch) && patch.Patterns!=null){
+            lookTab=view=1;
+            printOwner=id;
+            printPage=Array.IndexOf(patch.Choices,patch.Patterns[0].Code)/PrintsPerPage;
+            ResetStage();
+        }
         return true;
     }
 
@@ -45,7 +52,8 @@ sealed partial class StudioWindow
 
     static bool CompatibleLook(int id,PetLook look)
     {
-        if(id<PawCatalog.BuiltInCount || id>=Outfits.Figure)return true;
+        if(id<PawCatalog.BuiltInCount || id>=Outfits.Figure)
+            return (int)look.Print<CoatPattern.First || Outfits.PrintAllowed(id,look.Print);
         return Outfits.PrintAllowed(id,look.Print) && (!look.Long || AnimalBook.Get(id).Ham!=null);
     }
 
@@ -57,7 +65,7 @@ sealed partial class StudioWindow
         {
             int id=MappedLook(entry.Key,map);
             if(id<0 || entry.Value.Count==0)continue;
-            if(id<PawCatalog.BuiltInCount || id>=Outfits.Figure)
+            if((id>=CoatPattern.Targets && id<PawCatalog.BuiltInCount) || id>=Outfits.Figure)
             {
                 history[id]=entry.Value;
                 continue;
@@ -76,6 +84,7 @@ sealed partial class StudioWindow
     {
         if(IsDisposed)return;
         ClearCatalogArt();
+        printPage=-1;
         ClearCatalogZones();
         if(looks==null)return;
 
