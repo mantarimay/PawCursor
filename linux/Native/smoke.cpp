@@ -231,7 +231,7 @@ void run(App& a,int step) {
     auto& ui=*a.ui;
     auto& d=*a.desk;
     switch(step) {
-    case 0:
+    case 0: {
         expect(a,a.preview && a.frames>0 && has_pixels(a.picture.front),"first native preview");
         if(env("PAW_REQUIRE_HIDPI"))
             expect(a,a.request.scale==2 && a.picture.front.w==2*a.request.width,"HiDPI preview");
@@ -256,6 +256,7 @@ void run(App& a,int step) {
         }
         ui.select(Cats,panda);
         break;
+    }
     case 1:
         // Also exercise a quiet interval after selecting the red panda.
         for(int i=0;i<43;++i){a.last=now()-.05;a.advance(true);}
