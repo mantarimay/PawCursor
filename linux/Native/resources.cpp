@@ -175,24 +175,41 @@ bool Style::valid(const Look& v) const {
     for(int i=0;i<9;i++)if(v[4+i] && ((uint32_t(v[4+i])>>24)!=255 || !allows(i)))return false;
     return true;
 }
-bool Resources::load_catalog(Settings& s) {
+bool Resources::load_catalog(Settings& s,string* error) {
+    auto invalid=[error](const string& path,const string& expected) {
+        if(error)*error="invalid or missing key '"+path+"' (expected "+expected+")";
+        return false;
+    };
+    if(error)error->clear();
     auto locales=get(catalog,"locales"),families=get(catalog,"groups"),all=get(catalog,"styles");
-    if(items(locales)!=5 || items(families)<1 || !json_object_is_type(all,json_type_object))return false;
+    if(items(locales)!=5)return invalid("locales","an array of five locale objects");
+    if(items(families)<1)return invalid("groups","a non-empty array");
+    if(!json_object_is_type(all,json_type_object))return invalid("styles","an object");
 #ifdef PAW_PACKS
     int total=items(get(at(locales,0),"cat"));
-    if(!packs.parse(get(catalog,"packKeys"),total) || items(families)>total)return false;
+    string packs_error;
+    if(!packs.parse(get(catalog,"packKeys"),total,&packs_error)){
+        if(error)*error=packs_error;
+        return false;
+    }
+    if(items(families)>total)return invalid("groups","no more entries than available cat IDs");
 #else
     int total=count[Cats];
 #endif
     for(int j=0;j<items(locales);j++){
-        auto locale=at(locales,j),moves=get(locale,"petMoves");
-        if(items(get(locale,"cat"))!=total || items(moves)!=total ||
-           items(get(locale,"prints"))<17)return false;
+        auto locale=at(locales,j);
+        string prefix="locales["+to_string(j)+"].";
+        if(!json_object_is_type(locale,json_type_object))return invalid("locales["+to_string(j)+"]","an object");
+        auto cats=get(locale,"cat"),moves=get(locale,"petMoves"),prints=get(locale,"prints");
+        if(items(cats)!=total)return invalid(prefix+"cat","an array matching the catalog's cat count");
+        if(items(moves)!=total)return invalid(prefix+"petMoves","an array matching the catalog's cat count");
+        if(items(prints)<17)return invalid(prefix+"prints","an array with at least 17 entries");
         for(int k=0;k<total;k++){
-            if(items(at(moves,k))!=13)return false;
+            if(items(at(moves,k))!=13)return invalid(prefix+"petMoves["+to_string(k)+"]","an array of 13 action labels");
 #ifdef PAW_PACKS
-            auto name=at(get(locale,"cat"),k);
-            if(!json_object_is_type(name,json_type_string) || !*str(name))return false;
+            auto name=at(cats,k);
+            if(!json_object_is_type(name,json_type_string) || !*str(name))
+                return invalid(prefix+"cat["+to_string(k)+"]","a non-empty string");
 #endif
         }
     }
@@ -201,16 +218,31 @@ bool Resources::load_catalog(Settings& s) {
     groups.clear();
     styles.clear();
     for(int j=0;j<items(families);j++){
-        auto entry=at(families,j),lines=get(entry,"lines");
-        Group group{str(get(entry,"key")),str(get(entry,"zh")),str(get(entry,"en")),{}};
-        if(group.key.empty() || items(lines)==0)return false;
+        auto entry=at(families,j);
+        string prefix="groups["+to_string(j)+"].";
+        if(!json_object_is_type(entry,json_type_object))return invalid("groups["+to_string(j)+"]","an object");
+        auto key=get(entry,"key"),zh=get(entry,"zh"),en=get(entry,"en"),lines=get(entry,"lines");
+        if(!json_object_is_type(key,json_type_string) || !*str(key))return invalid(prefix+"key","a non-empty string");
+        if(!json_object_is_type(zh,json_type_string))return invalid(prefix+"zh","a string");
+        if(!json_object_is_type(en,json_type_string))return invalid(prefix+"en","a string");
+        Group group{str(key),str(zh),str(en),{}};
+        if(items(lines)==0)return invalid(prefix+"lines","a non-empty array");
         for(int k=0;k<items(lines);k++){
-            auto line=at(lines,k),ids=get(line,"ids");
-            Line set{str(get(line,"zh")),str(get(line,"en")),{}};
-            if(items(ids)==0)return false;
+            auto line=at(lines,k);
+            string line_prefix=prefix+"lines["+to_string(k)+"].";
+            if(!json_object_is_type(line,json_type_object))return invalid(prefix+"lines["+to_string(k)+"]","an object");
+            auto line_zh=get(line,"zh"),line_en=get(line,"en"),ids=get(line,"ids");
+            if(!json_object_is_type(line_zh,json_type_string))return invalid(line_prefix+"zh","a string");
+            if(!json_object_is_type(line_en,json_type_string))return invalid(line_prefix+"en","a string");
+            Line set{str(line_zh),str(line_en),{}};
+            if(items(ids)==0)return invalid(line_prefix+"ids","a non-empty array");
             for(int n=0;n<items(ids);n++){
-                int id=json_object_get_int(at(ids,n));
-                if(id<0 || id>=total || group_of[id]!=-1)return false;
+                auto value=at(ids,n);
+                string id_path=line_prefix+"ids["+to_string(n)+"]";
+                if(!json_object_is_type(value,json_type_int))return invalid(id_path,"an integer cat ID");
+                int id=json_object_get_int(value);
+                if(id<0 || id>=total)return invalid(id_path,"a cat ID within the catalog range");
+                if(group_of[id]!=-1)return invalid(id_path,"a cat ID not already assigned to another group");
                 group_of[id]=j;
                 line_of[id]=k;
                 set.ids.push_back(id);
@@ -219,29 +251,56 @@ bool Resources::load_catalog(Settings& s) {
         }
         groups.push_back(std::move(group));
     }
-    for(int group:group_of)if(group<0)return false;
+    for(int id=0;id<total;id++)if(group_of[id]<0)
+        return invalid("groups[].lines[].ids","an assignment for cat ID "+to_string(id));
     for(int k=0;k<3;k++)for(int i=0;i<size(k);i++){
         int id=Pick{k,i}.style_id();
         auto data=get(all,to_string(id).c_str());
         if(!data && k==Balls && i==15)continue;
-        if(!data)return false;
+        string prefix="styles."+to_string(id)+".";
+        if(!json_object_is_type(data,json_type_object))return invalid("styles."+to_string(id),"a style object");
         auto look=get(data,"look"),palette=get(data,"palette"),parts=get(data,"parts"),patterns=get(data,"patterns");
-        if(items(look)!=13 || items(palette)!=9 || items(patterns)==0)return false;
+        if(items(look)!=13)return invalid(prefix+"look","an array of 13 integers");
+        if(items(palette)!=9)return invalid(prefix+"palette","an array of 9 integers");
+        if(!json_object_is_type(parts,json_type_array))return invalid(prefix+"parts","an array");
+        if(items(patterns)==0)return invalid(prefix+"patterns","a non-empty array");
+        auto hair=get(data,"hair");
+        if(!json_object_is_type(hair,json_type_boolean))return invalid(prefix+"hair","a boolean");
         Style style;
-        style.hair=json_object_get_boolean(get(data,"hair"));
-        for(int n=0;n<13;n++)style.original[n]=json_object_get_int(at(look,n));
-        for(int n=0;n<9;n++)style.palette[n]=json_object_get_int(at(palette,n));
+        style.hair=json_object_get_boolean(hair);
+        for(int n=0;n<13;n++){
+            if(!json_object_is_type(at(look,n),json_type_int))
+                return invalid(prefix+"look["+to_string(n)+"]","an integer");
+            style.original[n]=json_object_get_int(at(look,n));
+        }
+        for(int n=0;n<9;n++){
+            if(!json_object_is_type(at(palette,n),json_type_int))
+                return invalid(prefix+"palette["+to_string(n)+"]","an integer");
+            style.palette[n]=json_object_get_int(at(palette,n));
+        }
         for(int n=0;n<items(parts);n++){
-            int part=json_object_get_int(at(parts,n));
-            if(part<0 || part>=9)return false;
+            auto value=at(parts,n);
+            if(!json_object_is_type(value,json_type_int))
+                return invalid(prefix+"parts["+to_string(n)+"]","an integer part index");
+            int part=json_object_get_int(value);
+            if(part<0 || part>=9)return invalid(prefix+"parts["+to_string(n)+"]","an index from 0 to 8");
             style.parts.push_back(part);
         }
         for(int n=0;n<items(patterns);n++){
-            int pattern=json_object_get_int(at(patterns,n));
-            if(pattern<0 || pattern>16 || pattern==5)return false;
+            auto value=at(patterns,n);
+            if(!json_object_is_type(value,json_type_int))
+                return invalid(prefix+"patterns["+to_string(n)+"]","an integer pattern index");
+            int pattern=json_object_get_int(value);
+            if(pattern<0 || pattern>17 || pattern==5)
+                return invalid(prefix+"patterns["+to_string(n)+"]","a supported pattern index");
+            if(pattern==17)for(int locale_id=0;locale_id<items(locales);locale_id++){
+                auto label=at(get(at(locales,locale_id),"prints"),17);
+                if(!json_object_is_type(label,json_type_string) || !*str(label))
+                    return invalid("locales["+to_string(locale_id)+"].prints[17]","a non-empty Lynx Point label");
+            }
             style.patterns.push_back(pattern);
         }
-        if(!style.valid(style.original))return false;
+        if(!style.valid(style.original))return invalid(prefix+"look","a valid default style compatible with patterns and parts");
         styles.emplace(id,std::move(style));
     }
     bind(s);
@@ -278,8 +337,10 @@ bool Resources::init(string dir,Settings& s) {
         g_printerr("PawCursor: cannot read or parse resource '%s'.\n",catalog_path.c_str());
         return false;
     }
-    if(!load_catalog(s)) {
-        g_printerr("PawCursor: invalid resource catalog '%s'.\n",catalog_path.c_str());
+    string catalog_error;
+    if(!load_catalog(s,&catalog_error)) {
+        g_printerr("PawCursor: invalid resource catalog '%s': %s.\n",
+                   catalog_path.c_str(),catalog_error.c_str());
         return false;
     }
     icon=png(root+"AppIcon.png",128);
