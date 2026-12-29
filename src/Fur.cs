@@ -20,7 +20,8 @@ internal sealed partial class Cat
         ulong color=((sum+((sum>>8)&mask))>>8)&mask;
         return RGB(unchecked((int)(color|(color>>24))));
     }
-    const int Siamese=6, Cow=7, Ragdoll=8, Blue=9, Golden=10, Silver=11;
+    internal const int Siamese=6;
+    const int Cow=7, Ragdoll=8, Blue=9, Golden=10, Silver=11;
     static readonly int[] Furs={0x181622,0xff9d49,0xfffdf8,0xfff1d8,0xc8cfd8,0xc0906b,0xf5dfc0,0xfffdf9,0xfffaf2,0x768296,0xffdfb0,0xf7f9fc,0xc94d23,0xfffbf5};
     static readonly int[] Marks={0x050505,0xc15b27,0x868a94,0x322b37,0x424855,0x4d3027,0x422d32,0x221f2b,0x6a4a3b,0x525d70,0x9e602e,0x757f90,0x40212a,0xd76f47};
     static readonly int[] Irises={0xffcc53,0xffedaf,0x55c8c5,0xe6ba50,0xc1df74,0xcfde78,0x5dcafa,0x88df74,0x48b0fa,0xf5a638,0x5ad67c,0x50d68a,0xac5b30,0x56bca6};
@@ -100,6 +101,14 @@ internal sealed partial class Cat
             else
             {
                 double f=(double)j/Segments;
+#if PAW_ANIMALS
+                if(look.Print==PrintType.LynxPoint)
+                {
+                    int baseTone=Blend(RGB(0xe6e2df),RGB(0xb8b0b3),f);
+                    tailBase[j]=j>=Segments-3 || (j>=3 && (j-3)%5<2)?overlayPaint:baseTone;
+                    continue;
+                }
+#endif
                 if(coat==Siamese)tailBase[j]=Blend(RGB(0x916650),stripe,Ease.Ramp(f,0,.56));
                 else if(coat==Cow)tailBase[j]=Blend(stripe,fur,Ease.Ramp(f,.76,.90));
                 else if(coat==Ragdoll)tailBase[j]=Blend(RGB(0xa6836c),stripe,Ease.Ramp(f,.05,.65));
@@ -180,6 +189,9 @@ internal sealed partial class Cat
         if(coat==Siamese)
         {
             double saddle=Ease.Ramp(high,-6,16)*Ease.Ramp(u,1.2,-.3);
+#if PAW_ANIMALS
+            if(look.Print==PrintType.LynxPoint)return Blend(fur,RGB(0xdad5d1),saddle*.42);
+#endif
             return saddle>0?Blend(fur,RGB(0xc99f77),saddle*.68):fur;
         }
         if(coat==Ragdoll)
@@ -320,7 +332,16 @@ internal sealed partial class Cat
             double along=Math.Sqrt(pdx*pdx+pdy*pdy+pdz*pdz);
             double w=Ease.Ramp(along,leg<2?16.5:18.8,7);
             int topFur=rootBlend>0?Blend(fur,TrunkCoat(qx,qy,qz),rootBlend):fur;
-            lcol=Blend(Blend(topFur,RGB(0xa87e64),Ease.Ramp(along,23,11)),stripe,w);
+#if PAW_ANIMALS
+            if(look.Print==PrintType.LynxPoint)
+            {
+                double bands=Math.Max(Ease.Pulse(along,10,2.2),Ease.Pulse(along,15,2.3));
+                lcol=Blend(topFur,RGB(0xc8c2c5),Ease.Ramp(along,21,6));
+                lcol=Blend(lcol,overlayPaint,Math.Max(.28*Ease.Ramp(along,8,4),.66*bands));
+            }
+            else
+#endif
+                lcol=Blend(Blend(topFur,RGB(0xa87e64),Ease.Ramp(along,23,11)),stripe,w);
         }
         else if(coat==3)
         {
@@ -496,7 +517,8 @@ internal sealed partial class Cat
     int Mask(double tx,double ty,double tz,double shade)
     {
 #if PAW_ANIMALS
-        int tint=animal==null?Markings(tx,ty,tz):FacePattern(tx,ty,tz);
+        int tint=look.Print==PrintType.LynxPoint?LynxMask(Math.Abs(tx),ty,tz):
+            animal==null?Markings(tx,ty,tz):FacePattern(tx,ty,tz);
         int baseColor=Velvet(originalSkin?tint:PrintedFace(tx,ty,tz,tint),shade);
 #else
         int baseColor=Velvet(Markings(tx,ty,tz),shade);

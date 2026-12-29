@@ -16,8 +16,37 @@ internal static class FusionChecks
         for(int i=0;i<16;i++) all.Add(Partner.New(2,Shelf.IdAt(true,i)));
         return all;
     }
+#if PAW_ANIMALS
+    static void VerifyLynxPoint()
+    {
+        var natural=PetLook.Original(Cat.Siamese);
+        var lynx=natural;
+        lynx.Print=PrintType.LynxPoint;
+        Check(Outfits.PrintAllowed(Cat.Siamese,lynx.Print) && !Outfits.PrintAllowed(1,lynx.Print),"Siamese print scope");
+        PetLook restored;
+        Check(PetLook.Read(Cat.Siamese,lynx.Pack(),out restored) && restored.Equals(lynx),"Lynx Point round trip");
+        Check(!PetLook.Read(1,lynx.Pack(),out restored),"reject Lynx Point on another cat");
+        for(int lang=0;lang<Locale.Count;lang++)
+            Check(PartnerTitles.Print((int)lynx.Print,lang).Length>0,"Lynx Point label");
+        using(var model=new Cat(2))
+        foreach(double yaw in new[]{0.0,1.2})
+        using(var before=AnimalBook.Portrait(model,Cat.Siamese,natural,yaw))
+        using(var after=AnimalBook.Portrait(model,Cat.Siamese,lynx,yaw))
+        {
+            Check(before.Size==after.Size,"Lynx Point silhouette");
+            int changed=0;
+            for(int y=0;y<before.Height;y+=4)
+            for(int x=0;x<before.Width;x+=4)
+                if(after.GetPixel(x,y)!=before.GetPixel(x,y))changed++;
+            Check(changed>100,"Lynx Point markings");
+        }
+    }
+#endif
     public static void Verify()
     {
+#if PAW_ANIMALS
+        VerifyLynxPoint();
+#endif
         var list=Gallery();
         Check(list.Count==Cat.CoatCount+39,"gallery size");
         Check(Partner.New(0,Cat.RedPanda).Valid && Partner.New(0,Cat.Cameo).Valid &&

@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Text;
 using Pocket;
 
-internal enum PrintType { Natural, Blaze, Tips, Saddle, Splash, Socks=6, Freckles, Domino, Cap, Cheeks, Bib, Ring, Belt, Dapple, Brows, Wingmark }
+internal enum PrintType { Natural, Blaze, Tips, Saddle, Splash, Socks=6, Freckles, Domino, Cap, Cheeks, Bib, Ring, Belt, Dapple, Brows, Wingmark, LynxPoint }
 internal enum HatType { None, Leaf, Beret, Knit, Ribbon }
 internal enum CollarType { None, Scarf, Bell, Bow, Bandana }
 
@@ -36,6 +36,10 @@ internal struct PetLook : IEquatable<PetLook>
     public bool IsLining(int id){return id==0||id==9;}
     public int Colour(int id,int k){
         if(this[k]!=0)return this[k];
+        if(id==Cat.Siamese && Print==PrintType.LynxPoint){
+            if(k==0)return unchecked((int)0xfffffefa);
+            if(k==2 || k==8)return unchecked((int)0xff686272);
+        }
         var spec=AnimalBook.Get(id);
         if(id>=Outfits.Figure&&k==0)return Shelf.Tone(id-Outfits.Figure).ToArgb();
         if(id>=Outfits.Figure&&k==8)return unchecked((int)0xffffd675);
@@ -292,7 +296,7 @@ internal static partial class AnimalBook
     internal static AnimalFamily[] Groups {
         get{
             if(families==null){
-                var cats=new AnimalFamily("cat","猫咪","Cat",PrintType.Natural,PrintType.Freckles,PrintType.Splash,PrintType.Socks,PrintType.Domino);
+                var cats=new AnimalFamily("cat","猫咪","Cat",catPrints);
                 var panda=new AnimalFamily("panda","小熊猫","Red panda",PrintType.Natural,PrintType.Ring,PrintType.Freckles,PrintType.Blaze,PrintType.Saddle);
                 var list=new List<AnimalFamily>{cats,panda};
                 for(int k=0;k<First;k++)(Rig(k)==Cat.RedPanda?panda:cats).Presets.Add(k);
@@ -332,7 +336,12 @@ internal static partial class AnimalBook
             default:return 5;
         }
     }
+    static readonly PrintType[] catPrints={
+        PrintType.Natural,PrintType.Freckles,PrintType.Splash,PrintType.Socks,PrintType.Domino
+    };
+    static readonly PrintType[] siamesePrints=new List<PrintType>(catPrints){PrintType.LynxPoint}.ToArray();
     internal static PrintType[] Patterns(int id){
+        if(id==Cat.Siamese)return siamesePrints;
         var a=Get(id);
         return a==null?For(id).Designs:a.Designs;
     }

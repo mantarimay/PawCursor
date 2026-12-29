@@ -2,10 +2,11 @@
 // exports. Native adapters preserve the same action indices.
 internal static class PartnerTitles
 {
-    static readonly string[] printsZh={"原花色","白鼻线","耳尖","背鞍","不对称斑","","白手套","小雀斑","眼罩","头顶斑","腮红","围兜","环尾","白腰带","花斑","白眉","魅魔纹"};
-    static readonly string[] printsEn={"Original","Blaze","Ear tips","Saddle","Patches","","Socks","Freckles","Mask","Crown","Blush","Bib","Rings","Band","Mottle","Brows","Wing sigil"};
+    static readonly string[] printsZh={"原花色","白鼻线","耳尖","背鞍","不对称斑","","白手套","小雀斑","眼罩","头顶斑","腮红","围兜","环尾","白腰带","花斑","白眉","魅魔纹","虎斑暹罗"};
+    static readonly string[] printsEn={"Original","Blaze","Ear tips","Saddle","Patches","","Socks","Freckles","Mask","Crown","Blush","Bib","Rings","Band","Mottle","Brows","Wing sigil","Lynx Point"};
     static string T(int language,string zh,string en){return language<=1?zh:en;}
     internal static string Print(int key,int language){
+        if(key==(int)PrintType.LynxPoint && language==1)return "虎斑暹羅";
         return key<0||key>=printsZh.Length?"":T(language,printsZh[key],printsEn[key]);
     }
     internal static string Breed(Creature a,int language){

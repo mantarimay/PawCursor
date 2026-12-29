@@ -3,6 +3,11 @@ using System;
 internal sealed partial class Cat
 {
     void NativeColours(){
+        if(look.Print==PrintType.LynxPoint){
+            fur=look.Colour(coat,0);stripe=patternPaint;
+            seam=RGB(0xaaa4aa);border=RGB(0xa29ca6);
+            shadeLo=RGB(0xd9dce4);shadeHi=RGB(0xffffff);
+        }
         if(look[0]!=0){
             fur=look[0];
             seam=Blend(fur,RGB(0x342036),.65);
@@ -37,6 +42,36 @@ internal sealed partial class Cat
     static double Ellipse(double x,double y,double rx,double ry){
         return (x*x)/(rx*rx)+(y*y)/(ry*ry);
     }
+    // Skull-local coordinates keep the M, cheek bars and whisker pads fixed to the face.
+    int LynxMask(double x,double y,double z)
+    {
+        double point=Ease.Ramp(z,0,12);
+        double a=x-8, b=y-1;
+        double mask=Ease.Ramp(a*a*.006+b*b*.008,1.9,.20);
+        int col=Blend(fur,RGB(0xc0b9b8),point*mask);
+        if(z<0)return col;
+        double bridge=Ease.Ramp(x,4,1)*Ease.Window(y,-6,-3,3,7);
+        col=Blend(col,RGB(0xf4eae5),bridge);
+        double pad=(x-3.4)*(x-3.4)+(y+7)*(y+7)*1.35;
+        col=Blend(col,RGB(0xffffff),Ease.Ramp(pad,45,15)*point);
+        double bars=0;
+        if(y>4)
+        {
+            double m=7+1.18*Math.Min(x,5.2);
+            double fork=Ease.Pulse(y,m,2.3)*Ease.Ramp(x,6,4.6);
+            double stem=Ease.Pulse(x,4.6+.24*(y-6),1.85);
+            double crown=Ease.Pulse(x,10.5+.37*(y-6),1.65)*.8;
+            bars=Math.Max(fork,Math.Max(stem,crown))*Ease.Ramp(y,4,6);
+        }
+        if(x>10)
+        {
+            double line=y-.34*(x-12);
+            double cheeks=Math.Max(Ease.Pulse(line,-2,2.0),Ease.Pulse(line,-6.2,1.9));
+            bars=Math.Max(bars,cheeks*Ease.Ramp(x,10,13));
+        }
+        return Blend(col,overlayPaint,bars*Ease.Ramp(z,0,4));
+    }
+
     int PrintedFace(double x,double y,double z,int c){
         if(originalSkin)return c;
         double ax=Math.Abs(x);
