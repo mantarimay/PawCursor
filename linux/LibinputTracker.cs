@@ -21,6 +21,7 @@ namespace PawLinux
         private static float _pressX;
         private static float _pressY;
         private static bool _dragged;
+        private const float DragStartDistance = 8f;
         private static readonly bool Debug = Environment.GetEnvironmentVariable("PAW_DEBUG") == "1";
         private static readonly object _syncLock = new object();
 
@@ -60,8 +61,7 @@ namespace PawLinux
                 scroll = Math.Abs(vertical) >= Math.Abs(horizontal) ? vertical : horizontal;
                 _verticalScrollDelta -= vertical;
                 _horizontalScrollDelta -= horizontal;
-                dragging = _dragged;
-                if ((_heldButtons & 1) == 0) _dragged = false;
+                dragging = (_heldButtons & 1) != 0 && _dragged;
             }
             return position;
         }
@@ -203,6 +203,16 @@ namespace PawLinux
         private const int LIBINPUT_EVENT_GESTURE_HOLD_BEGIN = 806;
         private const int LIBINPUT_EVENT_GESTURE_HOLD_END = 807;
 
+        private static void UpdateDragState()
+        {
+            if ((_heldButtons & 1) == 0 || _dragged)
+                return;
+
+            float dx = _x - _pressX;
+            float dy = _y - _pressY;
+            _dragged = dx * dx + dy * dy > DragStartDistance * DragStartDistance;
+        }
+
         private static void EventLoop()
         {
             IntPtr udev = IntPtr.Zero;
@@ -284,9 +294,7 @@ namespace PawLinux
                                         _x = Math.Clamp(_x + dx, 0f, _width);
                                         _y = Math.Clamp(_y + dy, 0f, _height);
                                         _hasPosition = true;
-                                        float dragX = _x - _pressX, dragY = _y - _pressY;
-                                        if ((_heldButtons & 1) != 0 && dragX * dragX + dragY * dragY > 64)
-                                            _dragged = true;
+                                        UpdateDragState();
                                     }
                                     LogPosition();
                                 }
@@ -297,9 +305,7 @@ namespace PawLinux
                                         _x = (float)libinput_event_pointer_get_absolute_x_transformed(pev, (uint)_width);
                                         _y = (float)libinput_event_pointer_get_absolute_y_transformed(pev, (uint)_height);
                                         _hasPosition = true;
-                                        float dragX = _x - _pressX, dragY = _y - _pressY;
-                                        if ((_heldButtons & 1) != 0 && dragX * dragX + dragY * dragY > 64)
-                                            _dragged = true;
+                                        UpdateDragState();
                                     }
                                     LogPosition();
                                 }
@@ -312,7 +318,7 @@ namespace PawLinux
                                     {
                                         lock (_syncLock)
                                         {
-                                            if (state == 1)
+                                            if (state == 1 && (_heldButtons & mask) == 0)
                                             {
                                                 _pressQueue.Enqueue(mask);
                                                 _heldButtons |= mask;
@@ -324,7 +330,11 @@ namespace PawLinux
                                                 }
                                             }
                                             else if (state == 0)
+                                            {
                                                 _heldButtons &= ~mask;
+                                                if (mask == 1)
+                                                    _dragged = false;
+                                            }
                                         }
                                         if (Debug)
                                             Console.Error.WriteLine($"PawCursor libinput button {code}: " +
