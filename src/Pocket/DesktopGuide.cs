@@ -274,8 +274,8 @@ namespace Pocket
                 V face=Pursuit.Forward(-Math.PI/4)*Pursuit.Radius;
                 target=new Vec(cx+face.x*u,cy+face.z*u*Axes.Below);
             }
-            else if(smart && !circle)target=Destination(role,work,u,f.reset,f.reduced,f.fastPull);
-            f.guided=quiet;
+            else if(smart && !circle && !f.grab)target=Destination(role,work,u,f.reset,f.reduced,f.fastPull);
+            f.guided=quiet && !f.grab;
             f.anchored=role.Fixed || classic;
             if(classic)
             {
